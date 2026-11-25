@@ -1,5 +1,5 @@
 {
-    "version": "3.37.39",
-    "buildDate": "2026-11-25T00:00:00.000Z",
-    "notes": "Bug fixes across SQLCipher migration/restore, LAN API auth/inventory/expense/PO handling, WebSocket control frames, desktop password change, and mobile/standalone inventory, returns, and reports. Phone 4.8.60 includes the matching mobile fixes."
+    "version": "3.37.40",
+    "buildDate": "2026-11-25T12:00:00.000Z",
+    "notes": "Aligned mobile client statement preview/print with the 6-column invoice layout (Find printer, signature lines, header text), added client status badges, payment status (Partial/Full/Unpaid) above balance, and crisp print gridlines. Phone 4.8.61 includes the matching mobile updates."
 }

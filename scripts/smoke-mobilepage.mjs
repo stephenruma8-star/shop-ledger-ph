@@ -681,7 +681,10 @@ try {
   await gcall(`exportClientsCsv()`);
   ok(true, 'clients CSV export runs without throwing');
 
-  // ---- clients: add form, detail, history, redeem, statement ----
+  // ---- clients: status in list, add form, detail, history, redeem, statement ----
+  gcall(`showView('clients')`);
+  await wait(20);
+  ok(getEl('view').innerHTML.includes('WITH BALANCE') && getEl('view').innerHTML.includes('PAID'), 'clients list displays client status');
   gcall(`renderClientForm(null)`);
   ok(getEl('modal-root').innerHTML.includes('cf-name'), 'client add form renders');
   ok(getEl('modal-root').innerHTML.includes('cf-balance'), 'client add form has opening-balance field');
@@ -724,6 +727,12 @@ try {
     ok(stmtHtml.includes('Coke 500ml') && stmtHtml.includes('INV-00001'), 'statement itemises sale lines');
     ok(stmtHtml.includes('WITH BALANCE'), 'statement shows the client status');
     ok(stmtHtml.includes('Payment (Cash)') && stmtHtml.includes('BALANCE'), 'statement keeps payments and balance');
+    ok(stmtHtml.includes('Payment Status') && stmtHtml.includes('Partial Payment'), 'statement indicates partial payment at bottom');
+    ok(String(gcall(`clientStatementBondBody({ client: { name: 'Maria', balance: 0 }, sales: [{ grandTotal: 100, status: 'paid' }], payments: [{ amount: 100 }] })`)).includes('Full Payment'), 'statement indicates full payment at bottom');
+    ok(String(gcall(`clientStatementBondBody({ client: { name: 'Maria', balance: 100 }, sales: [{ grandTotal: 100, status: 'pending' }], payments: [] })`)).includes('Unpaid'), 'statement indicates unpaid status at bottom');
+    ok(stmtHtml.includes('findPrinterForStatement') && stmtHtml.includes('bond-sign'), 'statement preview matches receipt Find printer and signature controls');
+    ok(stmtHtml.includes('print-color-adjust:exact') && stmtHtml.includes('table.bond-table td{border:1px solid #94a3b8'), 'statement preview enforces crisp print gridlines and colors');
+    ok(String(gcall(`(() => { const prev = data.settings.receiptHeaderText; data.settings.receiptHeaderText = 'VAT TIN 123'; try { return clientStatementBondBody({ client: { name: 'Maria', balance: 0 }, sales: [], payments: [] }); } finally { data.settings.receiptHeaderText = prev; } })()`)).includes('VAT TIN 123'), 'statement header includes receiptHeaderText');
     ok(String(gcall(`clientStatusInfo({ balance: 100, dueDate: '2000-01-01' }).label`)).includes('OVERDUE'), 'overdue client status derives from the due date');
     ok(String(gcall(`clientStatusInfo({ balance: 0 }).label`)) === 'PAID', 'paid client status');
     ok(String(gcall(`clientStatusInfo({ balance: -5 }).label`)) === 'CREDIT', 'credit client status');

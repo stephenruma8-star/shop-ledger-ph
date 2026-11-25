@@ -37,6 +37,7 @@ function clientListHTML(clients) {
       <div class="flex-1 min-w-0">
         <div class="font-semibold text-sm text-gray-200 truncate">${esc(c.name)}</div>
         <div class="text-xs text-gray-500 truncate">${esc(c.phone || '—')}</div>
+        <div style="margin-top:.2rem">${clientStatusBadge(c)}</div>
       </div>
       <div class="text-right shrink-0">
         <div class="font-bold text-sm num ${(c.balance || 0) <= 0 ? 'text-green-400' : 'text-orange-400'}">${pesoBal(c.balance)}</div>
@@ -125,7 +126,6 @@ async function openClientDetail(id) {
   if (!box || !h || !h.client) return;
   detailClientHistory = h;
   const c = h.client;
-  const st = clientStatusInfo(c);
   box.innerHTML = `
     <div class="flex items-center gap-3 mb-3">
       <span class="w-14 h-14 rounded-full bg-blue-600/20 text-blue-300 border border-blue-500/30 font-bold text-xl flex items-center justify-center shrink-0">${esc(((c.name || '?').trim().charAt(0) || '?').toUpperCase())}</span>
@@ -133,7 +133,7 @@ async function openClientDetail(id) {
         <div class="font-bold text-gray-100 truncate">${esc(c.name)}</div>
         <div class="text-[11px] text-gray-500 truncate">${esc(c.phone || '')}${c.address ? ' · ' + esc(c.address) : ''}</div>
         <div class="text-[11px] ${c.isSC || c.isPWD ? 'text-amber-400 font-semibold' : 'text-gray-500'}">${[c.isSC ? 'SC' : '', c.isPWD ? 'PWD' : ''].filter(Boolean).join(' + ') || ''}</div>
-        <div class="text-[11px] font-bold" style="color:${st.color}">${esc(st.label)}</div>
+        <div style="margin-top:.25rem">${clientStatusBadge(c)}</div>
       </div>
       <div class="text-right shrink-0">
         <div class="font-bold num ${(c.balance || 0) <= 0 ? 'text-green-400' : 'text-orange-400'}">${pesoBal(c.balance)}</div>
@@ -365,7 +365,10 @@ function clientStatementParts(h) {
     L.push({ bold: true, text: 'Payments' });
     pays.slice(0, 30).forEach((p) => L.push({ text: (p.date || '') + '  ' + (p.type || '') + '  -' + peso(p.amount) }));
   }
+  const saleTotal = sales.reduce((sum, t) => sum + (Number(t.grandTotal) || 0), 0);
+  const payTotal = pays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   L.push({ t: 'divider' });
+  L.push({ text: 'Payment: ' + statementPaymentStatus(c, saleTotal, payTotal) });
   L.push({ bold: true, size: 'double', text: 'BALANCE: ' + pesoBal(c.balance) });
   L.push({ t: 'spacer' });
   L.push({ t: 'center', text: 'Please settle your balance. Thank you!' });
@@ -400,21 +403,37 @@ function clientStatementBondCss() {
 .bond-receipt.st .st-line{font-size:.62rem;color:#64748b;margin-top:.1rem}
 .bond-receipt.st table.bond-table tr.st-pay td{background:#f0fdf4}
 .bond-receipt.st table.bond-table tr.st-pay td.num{color:#15803d;font-weight:600}
-.bond-receipt.st .bond-status{font-size:.72rem}
 @media screen{.bond-receipt.st.bond-preview{min-width:34rem}.bond-receipt.st.bond-preview.bond-landscape{min-width:46rem}}`;
 }
-// Client account status for the detail sheet and the printed statement.
+// Client account status for the list cards, detail sheet and statement.
 function clientStatusInfo(c) {
   const bal = Number(c && c.balance) || 0;
   const today = phoneToday();
-  if (bal < 0) return { label: 'CREDIT', color: '#15803d' };
-  if (bal === 0) return { label: 'PAID', color: '#15803d' };
+  if (bal < 0) return { label: 'CREDIT', color: '#15803d', cls: 'text-green-400', bg: 'rgba(34,197,94,.14)', border: 'rgba(34,197,94,.3)' };
+  if (bal === 0) return { label: 'PAID', color: '#15803d', cls: 'text-green-400', bg: 'rgba(34,197,94,.14)', border: 'rgba(34,197,94,.3)' };
   if (c && c.dueDate && c.dueDate < today) {
     const days = Math.max(1, Math.floor((new Date(today + 'T00:00:00') - new Date(c.dueDate + 'T00:00:00')) / 86400000));
-    return { label: 'OVERDUE — ' + days + ' DAY' + (days === 1 ? '' : 'S'), color: '#dc2626' };
+    return { label: 'OVERDUE — ' + days + ' DAY' + (days === 1 ? '' : 'S'), color: '#dc2626', cls: 'text-red-400', bg: 'rgba(239,68,68,.14)', border: 'rgba(239,68,68,.32)' };
   }
-  if (c && c.dueDate) return { label: 'DUE ' + bondShortDate(c.dueDate), color: '#d97706' };
-  return { label: 'WITH BALANCE', color: '#d97706' };
+  if (c && c.dueDate) return { label: 'DUE ' + bondShortDate(c.dueDate), color: '#d97706', cls: 'text-amber-400', bg: 'rgba(245,158,11,.14)', border: 'rgba(245,158,11,.32)' };
+  return { label: 'WITH BALANCE', color: '#d97706', cls: 'text-amber-400', bg: 'rgba(245,158,11,.14)', border: 'rgba(245,158,11,.32)' };
+}
+function clientStatusBadge(c) {
+  const st = clientStatusInfo(c);
+  return `<span class="${st.cls}" style="display:inline-block;padding:.1rem .45rem;border-radius:9999px;font-size:10px;font-weight:700;letter-spacing:.3px;background:${st.bg};border:1px solid ${st.border}">${esc(st.label)}</span>`;
+}
+// Payment coverage summary shown at the bottom of statements and exports.
+function statementPaymentInfo(client, saleTotal, payTotal) {
+  const bal = Number(client && client.balance) || 0;
+  const sales = Number(saleTotal) || 0;
+  const paid = Number(payTotal) || 0;
+  if (bal < 0) return { label: 'Full Payment (Credit)', color: '#15803d' };
+  if (bal === 0) return { label: (paid > 0 || sales > 0) ? 'Full Payment' : 'Paid (No Balance)', color: '#15803d' };
+  if (paid > 0) return { label: 'Partial Payment', color: '#d97706' };
+  return { label: 'Unpaid', color: '#dc2626' };
+}
+function statementPaymentStatus(client, saleTotal, payTotal) {
+  return statementPaymentInfo(client, saleTotal, payTotal).label;
 }
 // Itemised statement rows in the same six columns as the sale receipt.
 function clientStatementRows(h) {
@@ -468,6 +487,7 @@ function clientStatementBondBody(h, opts) {
   const rows = clientStatementRows(h);
   const saleTotal = statementSales(h).reduce((sum, t) => sum + (Number(t.grandTotal) || 0), 0);
   const payTotal = ((h && h.payments) || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const payInfo = statementPaymentInfo(c, saleTotal, payTotal);
   const body = rows.map(r => {
     const meta = [r.ref, r.status ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : ''].filter(Boolean).join(' · ');
     const desc = esc(r.desc) + (r.variant ? ' - ' + esc(r.variant) : '') + (meta ? `<div class="st-line">${esc(meta)}</div>` : '');
@@ -483,15 +503,16 @@ function clientStatementBondBody(h, opts) {
   const stamped = new Date().toLocaleString('en-PH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<div class="bond-receipt st${preview ? ' bond-preview' : ''}${landscape ? ' bond-landscape' : ''}">
     <div class="bond-top"></div>
+    <div class="bond-status" style="border-color:${st.color};color:${st.color}">${esc(st.label)}</div>
     <div class="bond-head">
       <div>
         <div class="bond-shop">${esc(s.shopName || 'Shop Ledger PH')}</div>
         ${s.shopAddress ? `<div class="bond-muted">${esc(s.shopAddress)}</div>` : ''}
         ${s.shopContact ? `<div class="bond-muted">${esc(s.shopContact)}</div>` : ''}
+        ${s.receiptHeaderText ? `<div class="bond-muted">${esc(s.receiptHeaderText)}</div>` : ''}
       </div>
       <div class="bond-badge">STATEMENT</div>
     </div>
-    <div class="bond-status" style="border-color:${st.color};color:${st.color}">${esc(st.label)}</div>
     <div class="bond-meta">
       <div><span>Client</span><b>${esc(c.name || '')}</b></div>
       <div><span>Date</span><b>${esc(phoneToday())}</b></div>
@@ -506,14 +527,19 @@ function clientStatementBondBody(h, opts) {
     <table class="bond-totals">
       <tr><td class="lbl">Sales</td><td class="num">${money(saleTotal)}</td></tr>
       ${payTotal > 0 ? `<tr><td class="lbl">Payments</td><td class="num">-${money(payTotal)}</td></tr>` : ''}
+      <tr><td class="lbl">Payment Status</td><td class="num" style="font-weight:700;color:${payInfo.color}">${esc(payInfo.label)}</td></tr>
       <tr class="grand"><td>BALANCE</td><td class="num">${pesoBal(c.balance)}</td></tr>
     </table>
+    <div class="bond-sign">
+      <div class="line">Served by${s.cashierName ? ' — ' + esc(s.cashierName) : ''}</div>
+      <div class="line">Received by (signature)</div>
+    </div>
     <div class="bond-foot">${esc(s.receiptFooter || 'Please settle your balance. Thank you!')}<br>Printed ${esc(stamped)}</div>
   </div>`;
 }
 function clientStatementBondHtml(h) {
   const p = printPrefs();
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Statement ${esc((h && h.client && h.client.name) || '')}</title><style>${printPageRule(p.size, p.orientation)}body{margin:0}${clientStatementBondCss()}</style></head><body>${clientStatementBondBody(h)}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Statement ${esc((h && h.client && h.client.name) || '')}</title><style>${printPageRule(p.size, p.orientation)}body{margin:0;background:#fff}${clientStatementBondCss()}</style></head><body>${clientStatementBondBody(h)}</body></html>`;
 }
 async function previewClientStatement(paper) {
   // Every fresh preview starts on bond paper; only the page size and
@@ -525,13 +551,14 @@ async function previewClientStatement(paper) {
   const setup = printPrefs();
   const wide = statementPaper === 'bond' && setup.orientation === 'landscape';
   const body = statementPaper === 'bond'
-    ? `<style>${clientStatementBondCss()}</style><div style="overflow-x:auto;-webkit-overflow-scrolling:touch">${clientStatementBondBody(h, { preview: true, orientation: setup.orientation })}</div>`
+    ? `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch">${clientStatementBondBody(h, { preview: true, orientation: setup.orientation })}</div>`
     : `<pre class="receipt-paper">${esc(statementLinesToText(clientStatementParts(h)))}</pre>`;
   document.getElementById('modal-root').innerHTML = `
     <div class="fixed inset-0 bg-black/70 z-[45] flex items-end sm:items-center justify-center fade-in" onclick="if(event.target===this)closeQuick()">
       <div class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 pb-6 slide-up glass-card" style="max-height:94vh;max-height:94dvh;overflow-y:auto${wide ? ';max-width:56rem' : ''}" onclick="event.stopPropagation()">
+        <style>${clientStatementBondCss()}</style>
         <div class="grabber mb-3" style="margin-bottom:.9rem"></div>
-        <h3 class="font-bold text-gray-100 text-sm mb-3">${esc(c.name || '')} — statement</h3>
+        <h3 class="font-bold text-gray-100 text-sm mb-3 flex items-center gap-2"><span class="icon-tile bg-blue-500/15 text-blue-400">${icon('receipt', 15)}</span>${esc(c.name || '')} — statement</h3>
         ${printChoiceRow(T('receipt.paper'), [{ value: 'thermal', label: T('receipt.thermal') }, { value: 'bond', label: T('receipt.bond') }], statementPaper, 'setStatementPaper')}
         ${statementPaper === 'bond' ? printChoiceRow(T('receipt.bond_size'), PRINT_PAGE_SIZES.map(sz => ({ value: sz, label: sz })), setup.size, 'setStatementBondSize') : ''}
         ${statementPaper === 'bond' ? printChoiceRow(T('receipt.orientation'), [{ value: 'portrait', label: T('receipt.portrait') }, { value: 'landscape', label: T('receipt.landscape') }], setup.orientation, 'setStatementOrientation') : ''}
@@ -540,9 +567,19 @@ async function previewClientStatement(paper) {
           <button onclick="printClientStatement(${jsArg(statementPaper)})" class="btn btn-primary btn-sm">${icon('printer', 14)} ${T('txn.print')}</button>
           <button onclick="shareClientStatement()" class="btn btn-ghost btn-sm">${icon('upload', 14)} ${T('txn.share')}</button>
         </div>
-        <button onclick="openClientDetail(${jsArg(detailClientId)})" class="btn btn-ghost w-full mt-2">Back to client</button>
+        <button onclick="findPrinterForStatement()" class="btn btn-ghost w-full mt-2">${T('receipt.find_printer')}</button>
+        <button onclick="openClientDetail(${jsArg(detailClientId)})" class="btn btn-ghost w-full mt-2"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>Back to client</button>
       </div>
     </div>`;
+}
+// Opens the OS printer selection/search for the statement currently previewed.
+async function findPrinterForStatement() {
+  const h = await loadDetailHistory();
+  if (!h) return;
+  const html = statementPaper === 'thermal'
+    ? printLinesHtml(clientStatementParts(h), 'Statement')
+    : clientStatementBondHtml(h);
+  systemPrintHtml(html, 'Statement');
 }
 async function printClientStatement(paper) {
   const h = await loadDetailHistory();

@@ -447,10 +447,10 @@ function createLanApiRouter(deps) {
       .sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))
       .slice(0, 100)
       .map(t => ({
-        id: t.id, invoiceNo: t.invoiceNo, date: t.date, grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
+        id: t.id, invoiceNo: t.invoiceNo, date: t.date, createdAt: t.createdAt || '', grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
         items: (t.items || []).map(i => ({
-          description: i.description || i.name || 'Item', qty: lineQtyAbs(i),
-          unitCost: i.unitCost || 0, amount: i.amount || 0,
+          date: i.date || '', description: i.description || i.name || 'Item', qty: lineQtyAbs(i),
+          unitCost: i.unitCost ?? i.price ?? 0, amount: i.amount || 0,
           intRate: i.intRate || 0, variantName: i.variantName || null
         }))
       }));

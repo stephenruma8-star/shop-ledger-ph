@@ -291,8 +291,8 @@ function receiptLines(t) {
   return L;
 }
 function bondReceiptCss() {
-  return `.bond-receipt{background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.7rem;padding:1rem 1.05rem;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18)}
-.bond-receipt *{box-sizing:border-box}
+  return `.bond-receipt{background:#fff;color:#0f172a;border:1px solid #94a3b8;border-radius:.7rem;padding:1rem 1.05rem;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18);text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bond-receipt *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bond-receipt .bond-top{height:6px;border-radius:3px;background:linear-gradient(90deg,#2563eb,#38bdf8,#22c55e);margin:-1rem -1.05rem .8rem}
 .bond-receipt .bond-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.9rem;border-bottom:2px solid #0f172a;padding-bottom:.55rem;margin-bottom:.65rem}
 .bond-receipt .bond-shop{font-size:1.15rem;font-weight:800;letter-spacing:.2px}
@@ -300,30 +300,31 @@ function bondReceiptCss() {
 .bond-receipt .bond-badge{align-self:flex-start;border:2px solid #2563eb;color:#2563eb;border-radius:.4rem;padding:.28rem .5rem;font-weight:800;font-size:.66rem;letter-spacing:1px;white-space:nowrap}
 .bond-receipt .bond-status{text-align:center;font-weight:800;font-size:.8rem;letter-spacing:2px;border:2px solid;border-radius:.4rem;padding:.3rem;margin-bottom:.5rem}
 .bond-receipt .bond-meta{display:grid;grid-template-columns:1fr 1fr;gap:.1rem .9rem;font-size:.72rem;margin:.15rem 0 .6rem}
-.bond-receipt .bond-meta div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px dotted #cbd5e1;padding:.16rem 0}
+.bond-receipt .bond-meta div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px dotted #94a3b8;padding:.16rem 0}
 .bond-receipt .bond-meta span{color:#64748b}
 .bond-receipt .bond-meta b{font-weight:700}
-.bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.3rem 0 .15rem;border:1px solid #94a3b8;table-layout:fixed}
+.bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.3rem 0 .15rem;border:1px solid #64748b;table-layout:fixed}
 .bond-receipt table.bond-table col.c-date{width:16%}
 .bond-receipt table.bond-table col.c-desc{width:34%}
 .bond-receipt table.bond-table col.c-qty{width:11%}
 .bond-receipt table.bond-table col.c-unit{width:14%}
 .bond-receipt table.bond-table col.c-int{width:10%}
 .bond-receipt table.bond-table col.c-amt{width:15%}
-.bond-receipt table.bond-table th{background:#e2e8f0;border:1px solid #94a3b8;padding:.32rem .3rem;font-size:.6rem;line-height:1.2;text-transform:uppercase;letter-spacing:.3px;text-align:left}
-.bond-receipt table.bond-table td{border:1px solid #cbd5e1;padding:.3rem;vertical-align:top;word-break:break-word}
+.bond-receipt table.bond-table th{background:#e2e8f0;border:1px solid #64748b;padding:.32rem .3rem;font-size:.6rem;line-height:1.2;text-transform:uppercase;letter-spacing:.3px;text-align:left}
+.bond-receipt table.bond-table td{border:1px solid #94a3b8;padding:.3rem;vertical-align:top;word-break:break-word;text-align:left}
 .bond-receipt table.bond-table tbody tr:nth-child(odd){background:#ffffff}
 .bond-receipt table.bond-table tbody tr:nth-child(even){background:#f1f5f9}
 .bond-receipt table.bond-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bond-receipt table.bond-table .bond-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.68rem}
-.bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.15rem}
-.bond-receipt .bond-totals td{padding:.28rem .42rem;border:1px solid #cbd5e1}
+.bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.15rem;border:1px solid #64748b}
+.bond-receipt .bond-totals td{padding:.28rem .42rem;border:1px solid #94a3b8;text-align:left}
 .bond-receipt .bond-totals .lbl{background:#f8fafc;font-weight:600}
 .bond-receipt .bond-totals .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bond-receipt .bond-totals tr.grand td{background:#0f172a;color:#fff;font-weight:800;font-size:1rem;border-color:#0f172a}
 .bond-receipt .bond-sign{display:flex;gap:1.6rem;margin-top:1.15rem}
-.bond-receipt .bond-sign .line{flex:1;text-align:center;border-top:1px solid #94a3b8;padding-top:.26rem;font-size:.62rem;color:#475569}
-.bond-receipt .bond-foot{text-align:center;border-top:1px dashed #cbd5e1;margin-top:.9rem;padding-top:.5rem;font-size:.7rem;color:#475569}
+.bond-receipt .bond-sign .line{flex:1;text-align:center;border-top:1px solid #64748b;padding-top:.26rem;font-size:.62rem;color:#475569}
+.bond-receipt .bond-foot{text-align:center;border-top:1px dashed #94a3b8;margin-top:.9rem;padding-top:.5rem;font-size:.7rem;color:#475569}
+@media print{.bond-receipt{box-shadow:none;border-radius:0}}
 @media screen{.bond-receipt.bond-preview{min-width:34rem}.bond-receipt.bond-preview.bond-landscape{min-width:46rem}}`;
 }
 function bondReceiptHtml(t, opts) {

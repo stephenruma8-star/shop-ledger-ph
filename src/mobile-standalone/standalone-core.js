@@ -3,7 +3,7 @@
 // names and response shapes as the LAN client, so every shared view works
 // unchanged. No imports/exports: concatenated. Requires store.js first.
 const IS_STANDALONE = true;
-const STANDALONE_VERSION = '4.8.60';
+const STANDALONE_VERSION = '4.8.61';
 function isNativeApp() {
   try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; }
 }
@@ -262,7 +262,11 @@ function buildStatementText(client, sales, payments) {
   (payments || []).forEach(p => {
     L.push(`${p.date || ''}  ${T('cli.stmt_pay')}  -${peso(p.amount)}${p.type ? ' (' + p.type + ')' : ''}`);
   });
+  const saleTotal = (sales || []).reduce((sum, t) => sum + (Number(t.grandTotal) || 0), 0);
+  const payTotal = (payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   L.push('--------------------------------');
+  const payStatus = (typeof statementPaymentStatus === 'function') ? statementPaymentStatus(client, saleTotal, payTotal) : '';
+  if (payStatus) L.push('Payment: ' + payStatus);
   L.push(T('cli.stmt_balance', { amt: pesoBal(client.balance) }));
   return L.join('\n');
 }

@@ -181,10 +181,10 @@ async function _apiClients(method, parts, body) {
     return {
       client: { id: c.id, name: c.name, phone: c.phone, address: c.address, balance: c.balance || 0, dueDate: c.dueDate || '', loyaltyPoints: c.loyaltyPoints || 0, isSC: !!c.isSC, isPWD: !!c.isPWD },
       sales: txns.sort(byDate).slice(0, 100).map(t => ({
-        id: t.id, invoiceNo: t.invoiceNo, date: t.date, grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
+        id: t.id, invoiceNo: t.invoiceNo, date: t.date, createdAt: t.createdAt || '', grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
         items: _parseJson(t.items, []).map(i => ({
-          description: i.description || i.name || 'Item', qty: i.qty || 1,
-          unitCost: i.unitCost || 0, amount: i.amount || 0,
+          date: i.date || '', description: i.description || i.name || 'Item', qty: i.qty || parseFloat(i.name) || 1,
+          unitCost: i.unitCost ?? i.price ?? 0, amount: i.amount || 0,
           intRate: i.intRate || 0, variantName: i.variantName || null
         }))
       })),
