@@ -49,6 +49,7 @@ export let debouncedRenderExpTable = debounce(renderExpTable, 250);
 export function openExpenseModal(id) {
   const isEdit = !!id;
   const e = isEdit ? state.expenses.find(x => x.id === id) : null;
+  if (isEdit && !e) { toast('Expense not found', 'error'); return; }
   const categories = ['Purchases','Utilities','Rent','Supplies','Transportation','Salaries','Marketing','Maintenance','Food','Petty Cash','Other'];
   modal(`
     <div class="p-6">

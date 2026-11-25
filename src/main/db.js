@@ -607,7 +607,7 @@ async function migrateToRelational() {
     // Migrate transactions + items
     const transactions = await allRaw('transactions');
     for (const t of transactions) {
-      await runAsync(`INSERT OR IGNORE INTO r_transactions (id, invoiceNo, clientId, clientName, date, createdAt, subtotal, totalInterest, discount, scDiscount, grandTotal, commissionRate, commissionAmount, paymentMethod, status, balanceAdded, duplicateCheck, vatExclusive, vatAmount, vatRate, editedAt, returnReason, refundMethod, returnNotes, refId, voidReason, voidNotes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [t.id, t.invoiceNo||'', t.clientId||null, t.clientName||'', t.date||'', t.createdAt||'', t.subtotal||0, t.totalInterest||0, t.discount||0, t.scDiscount||0, t.grandTotal||0, t.commissionRate||0, t.commissionAmount||0, t.paymentMethod||'Cash', t.status||'pending', t.balanceAdded?1:0, t.duplicateCheck?1:0, t.vatExclusive||0, t.vatAmount||0, t.vatRate||0.12, t.editedAt||'', t.returnReason||'', t.refundMethod||'', t.returnNotes||'', t.refId||null, t.voidReason||'', t.voidNotes||'']);
+      await runAsync(`INSERT OR IGNORE INTO r_transactions (id, invoiceNo, clientId, clientName, date, createdAt, subtotal, totalInterest, discount, scDiscount, grandTotal, commissionRate, commissionAmount, paymentMethod, status, balanceAdded, duplicateCheck, vatExclusive, vatAmount, vatRate, editedAt, returnReason, refundMethod, returnNotes, refId, voidReason, voidNotes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [t.id, t.invoiceNo||'', t.clientId||null, t.clientName||'', t.date||'', t.createdAt||'', t.subtotal||0, t.totalInterest||0, t.discount||0, t.scDiscount||0, t.grandTotal||0, t.commissionRate||0, t.commissionAmount||0, t.paymentMethod||'Cash', t.status||'pending', t.balanceAdded?1:0, t.duplicateCheck?1:0, t.vatExclusive||0, t.vatAmount||0, t.vatRate||0.12, t.editedAt||'', t.returnReason||'', t.refundMethod||'', t.returnNotes||'', t.refId||null, t.voidReason||'', t.voidNotes||'']);
       if (Array.isArray(t.items)) {
         for (const item of t.items) {
           await runAsync(`INSERT INTO r_transaction_items (transactionId, date, description, name, unitCost, intRate, amount, invId, variantName) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [t.id, item.date||'', item.description||'', item.name||'', item.unitCost||0, item.intRate||0, item.amount||0, item.invId||null, item.variantName||'']);
@@ -799,8 +799,8 @@ async function replaceWith(filePath) {
     const head = fs.readFileSync(filePath);
     if (head.slice(0, 16).toString('ascii') !== 'SQLite format 3\u0000') return { ok: false, error: 'Not a valid SQLite file' };
     await execAsync('PRAGMA wal_checkpoint(TRUNCATE)');
-    close();
     const keepKey = sessionKey;
+    close();
     try { fs.copyFileSync(dbPath, dbPath + '.prerestore'); } catch (e) {}
     fs.copyFileSync(filePath, dbPath);
     dropSidecars();

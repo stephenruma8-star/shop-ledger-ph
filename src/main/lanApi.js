@@ -194,7 +194,7 @@ function createLanApiRouter(deps) {
     if (req.path === '/api/health') return next();
 
     const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : req.query.token;
+    const token = req.headers['x-auth-token'] || (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null) || req.query.token;
 
     // House token or a per-device phone token (verifyToken dep preferred,
     // plain lanToken compare as fallback for older harnesses).
@@ -493,7 +493,7 @@ function createLanApiRouter(deps) {
       stock: i.stock || 0, lowStock: i.lowStock ?? i.minStock ?? 5,
       hasImage: !!i.image,
       sku: i.sku || '', barcode: i.barcode || '',
-      variants: i.variants || [], createdAt: i.createdAt
+      category: i.category || '', costPrice: parseFloat(i.costPrice || 0) || 0, unit: i.unit || 'pcs', expiryDate: i.expiryDate || '', variants: i.variants || [], createdAt: i.createdAt
     })).sort((a, b) => (a.name || '').localeCompare(b.name || '')));
   }));
 
@@ -532,8 +532,8 @@ function createLanApiRouter(deps) {
       sellPrice: Math.max(0, parseFloat(b.sellPrice ?? b.price) || 0),
       costPrice: Math.max(0, parseFloat(b.costPrice) || 0),
       stock,
-      minStock: Math.max(0, parseInt(b.minStock ?? b.lowStock) || 5),
-      lowStock: Math.max(0, parseInt(b.lowStock ?? b.minStock) || 5),
+      minStock: (v => isNaN(v) ? 5 : Math.max(0, v))(parseInt(b.minStock ?? b.lowStock)),
+      lowStock: (v => isNaN(v) ? 5 : Math.max(0, v))(parseInt(b.lowStock ?? b.minStock)),
       unit: String(b.unit || 'pcs').trim().slice(0, 12) || 'pcs',
       variants: variants.length ? variants : undefined,
       expiryDate: String(b.expiryDate || '').slice(0, 10)
@@ -746,11 +746,11 @@ function createLanApiRouter(deps) {
     const ok = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async()=>{
       const e=await dbGet('expenses',${JSON.stringify(req.params.id)});
       if(!e)return false;
-      e.description=${JSON.stringify(sanitize(b.description))};
+      if(${JSON.stringify(b.description !== undefined)})e.description=${JSON.stringify(sanitize(b.description))};
       e.amount=${amountNum};
-      e.category=${JSON.stringify(EXPENSE_CATS.includes(b.category) ? b.category : 'Other')};
-      e.date=${JSON.stringify(sanitize(b.date) || todayStr())};
-      e.payee=${JSON.stringify(sanitize(b.payee))};
+      if(${JSON.stringify(b.category !== undefined)})e.category=${JSON.stringify(EXPENSE_CATS.includes(b.category) ? b.category : 'Other')};
+      if(${JSON.stringify(b.date !== undefined)})e.date=${JSON.stringify(sanitize(b.date))}||e.date||${JSON.stringify(todayStr())};
+      if(${JSON.stringify(b.payee !== undefined)})e.payee=${JSON.stringify(sanitize(b.payee))};
       await dbPut('expenses',e);return true;
     })())`));
     if (!ok) return res.status(404).json({ error: 'Expense not found' });
@@ -891,7 +891,7 @@ function createLanApiRouter(deps) {
     const total = items.reduce((s, i) => s + ((parseFloat(i.price) || 0) * (parseInt(i.qty) || 1)), 0);
     const cleanItems = items.map(i => ({ invId: i.invId || null, name: String(i.name || 'Item'), price: parseFloat(i.price) || 0, qty: parseInt(i.qty) || 1, variantName: i.variantName || null }));
     await deps.rendererExec(`dbAdd('purchaseOrders', ${JSON.stringify({ poNo, supplierId: supplierId || null, supplierName, date: date || todayStr(), items: cleanItems, total, status: 'Pending', createdAt: new Date().toISOString() })})`);
-    try { await deps.rendererExec(`logAudit('po', 'PO ${poNo} created from ${supplierName} (mobile)${devTag(req)}')`); } catch (e) {}
+    try { await deps.rendererExec(`logAudit('po', ${JSON.stringify(`PO ${poNo} created from ${supplierName} (mobile)${devTag(req)}`)})`); } catch (e) {}
     bump({ source: 'api', kind: 'po' });
     res.json({ success: true, poNo });
   }));
@@ -909,7 +909,7 @@ function createLanApiRouter(deps) {
       po.status='Received';po.receivedAt=new Date().toISOString();
       await dbPut('purchaseOrders',po);
       for(const it of (po.items||[])){
-        if(it.invId){const i=await dbGet('inventory',it.invId);if(i){i.stock=(i.stock||0)+(parseInt(it.qty)||1);await dbPut('inventory',i);}}
+        if(it.invId){const i=await dbGet('inventory',it.invId);if(i){const q=parseInt(it.qty)||1;i.stock=(i.stock||0)+q;if(it.variantName&&Array.isArray(i.variants)){i.variants=i.variants.map(v=>v.name===it.variantName?Object.assign({},v,{stock:(v.stock||0)+q}):v);}await dbPut('inventory',i);}}
       }
       await dbAdd('expenses',{date:po.date||${JSON.stringify(today)},category:'Purchases',description:'PO '+(po.poNo||'')+' received',amount:po.total||0,payee:po.supplierName||'',createdAt:new Date().toISOString()});
       return {ok:true,poNo:po.poNo};

@@ -152,9 +152,9 @@ export async function doChangePassword() {
     { el: confEl, test: () => confirm === newPw, msg: 'New passwords do not match' }
   ])) return;
   err.classList.add('hidden');
-  if (!(await verifyPassword(current, state.user.password))) { err.textContent = 'Current password is incorrect'; err.classList.remove('hidden'); return; }
   const user = await dbGet('users', state.user.id);
   if (!user) { err.textContent = 'User not found'; err.classList.remove('hidden'); return; }
+  if (!(await verifyPassword(current, user.password))) { err.textContent = 'Current password is incorrect'; err.classList.remove('hidden'); return; }
   user.password = await hashPassword(newPw);
   await dbPut('users', user);
   state.user.password = user.password;

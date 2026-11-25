@@ -585,6 +585,64 @@ const server = app.listen(0, '127.0.0.1', async () => {
     rstores.transactions.push({ id: 9001, invoiceNo: 'INV-09001-R', clientId: null, clientName: 'Walk-in', date: TODAY, createdAt: TODAY + 'T00:00:00.000Z', status: 'return', paymentMethod: 'Cash', grandTotal: -20, subtotal: -20, totalInterest: 0, discount: 0, scDiscount: 0, items: [{ description: 'Soap', qty: -2, unitCost: 10, amount: -20, invId: 13 }] });
     const voidRet = await json('/w/api/void', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invoiceNo: 'INV-09001-R' }) });
     ok(voidRet.status === 200 && rstores.inventory.find(i => i.id === 13).stock === 1, 'voiding a return un-restocks the returned units');
+
+    // X-Auth-Token header, expense PUT preservation, minStock 0, apostrophe supplier PO, variant receive, wsServer opcodes
+    {
+      const xAuthRes = await fetch(base + '/api/clients', { headers: { 'X-Auth-Token': 'test-token-123' } });
+      ok(xAuthRes.status === 200, 'X-Auth-Token header authenticates LAN API requests');
+
+      rstores.expenses.push({ id: 700, date: '2026-02-01', category: 'Utilities', description: 'Water', amount: 150, payee: 'LWUA' });
+      const expEdit = await json('/w/api/expenses/700', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: 'Water bill', amount: 180 }) });
+      const expRow = rstores.expenses.find(e => e.id === 700);
+      ok(expEdit.status === 200 && expRow.category === 'Utilities' && expRow.date === '2026-02-01' && expRow.payee === 'LWUA' && expRow.amount === 180, 'PUT /api/expenses/:id preserves omitted category/date/payee');
+      const zeroMinInv = await json('/w/api/inventory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Salt', sellPrice: 15, stock: 2, minStock: 0, lowStock: 0, category: 'Condiments' }) });
+      const saltRow = rstores.inventory.find(i => i.id === zeroMinInv.body.id);
+      ok(zeroMinInv.status === 200 && saltRow && saltRow.minStock === 0 && saltRow.lowStock === 0, 'POST /api/inventory preserves minStock/lowStock of 0');
+
+      await invoke('db-add', { store: 'suppliers', obj: { id: 50, name: "Nena's Trading", contact: '0917' } });
+      rstores.inventory.push({ id: 14, name: 'Soda', stock: 4, sellPrice: 20, variants: [{ name: '500ml', stock: 4 }] });
+      rstores.purchaseOrders = [];
+      const poRes = await json('/w/api/purchase-orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ supplierId: 50, items: [{ invId: 14, name: 'Soda', price: 12, qty: 6, variantName: '500ml' }] }) });
+      const poRecRow = rstores.purchaseOrders.find(p => p.poNo === poRes.body.poNo);
+      ok(poRes.status === 200 && poRecRow && rAudits.some(a => a.action === 'po' && String(a.details).includes("Nena's Trading")), 'POST /api/purchase-orders safely logs supplier names with apostrophes');
+      const poRecv = await json('/w/api/purchase-orders/' + poRecRow.id + '/receive', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+      const sodaAfter = rstores.inventory.find(i => i.id === 14);
+      ok(poRecv.status === 200 && sodaAfter.stock === 10 && sodaAfter.variants[0].stock === 10, 'PO receive updates both total stock and variant stock');
+
+      const net = require('node:net');
+      const crypto = require('node:crypto');
+      const { startWsServer } = require('../src/main/wsServer.js');
+      const wsPort = await new Promise((res) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+      const wss = startWsServer({ port: wsPort, token: 'ws-tok', verify: () => false });
+      await new Promise((res) => {
+        const sock = net.connect(wsPort, '127.0.0.1', () => {
+          sock.write('GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ' + crypto.randomBytes(16).toString('base64') + '\r\nSec-WebSocket-Version: 13\r\n\r\n');
+        });
+        let st = 0;
+        const got = [];
+        sock.on('data', (chunk) => {
+          if (st === 0 && chunk.toString('utf8').includes('101 Switching Protocols')) {
+            st = 1;
+            sock.write(Buffer.from([0x89, 0x82, 0, 0, 0, 0, 0x68, 0x69])); // masked Ping "hi"
+          } else if (st === 1) {
+            got.push(chunk);
+            const buf = Buffer.concat(got);
+            if (buf.length >= 4 && buf[0] === 0x8a) {
+              ok(buf[1] === 2 && buf.slice(2, 4).toString('utf8') === 'hi', 'wsServer replies to Ping with opcode 0x8a Pong');
+              st = 2;
+              sock.write(Buffer.from([0x88, 0x80, 0, 0, 0, 0])); // masked Close
+            } else if (buf.length > 0 && buf[0] !== 0x8a) {
+              ok(false, 'wsServer replied to Ping with bad opcode 0x' + buf[0].toString(16));
+              st = 3; sock.destroy(); wss.close(); res();
+            }
+          } else if (st === 2) {
+            ok(chunk[0] === 0x88 && chunk[1] === 0, 'wsServer replies to Close with opcode 0x88');
+            st = 3; sock.destroy(); wss.close(); res();
+          }
+        });
+        setTimeout(() => { if (st < 3) { ok(false, 'wsServer frame check timed out'); sock.destroy(); wss.close(); res(); } }, 2000);
+      });
+    }
   } catch (e) {
     console.error('FAIL harness: ' + e.message);
     failed++;

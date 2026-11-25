@@ -49,6 +49,7 @@ export let debouncedRenderPayTable = debounce(renderPayTable, 300);
 export function openPaymentModal(id) {
   const isEdit = !!id;
   const p = isEdit ? state.payments.find(x => x.id === id) : null;
+  if (isEdit && !p) { toast('Payment not found', 'error'); return; }
   const clients = state.clients.filter(c => (c.balance || 0) > 0 || (isEdit && c.id === p.clientId));
   modal(`
     <div class="p-6">

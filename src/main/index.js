@@ -140,10 +140,10 @@ function createWindow() {
     else { callback(false); }
   });
   mainWindow.setMenu(buildMenu());
-  mainWindow.webContents.on('console-message', (event, details) => {
-    const level = typeof details === 'object' ? details.level : details;
-    const message = typeof details === 'object' ? details.message : '';
-    if (level === 2 || level === 3) logger.warn('[renderer] ' + message);
+  mainWindow.webContents.on('console-message', (details, levelArg, msgArg) => {
+    const level = details && typeof details.level === 'string' ? details.level : levelArg;
+    const message = details && typeof details.message === 'string' ? details.message : (msgArg || '');
+    if (level === 'warning' || level === 'error' || level === 2 || level === 3) logger.warn('[renderer] ' + message);
     else logger.info('[renderer] ' + message);
   });
   mainWindow.on('close', (e) => {
@@ -445,8 +445,20 @@ function startLANServer() {
   expressApp.use(cors());
   expressApp.use(express.json({ limit: '16mb' }));
   expressApp.use((req, res, next) => {
-    if (req.path === '/api/health' || req.path === '/' || req.path === '/manifest.webmanifest' || req.path === '/mobile-sw.js' || req.path.startsWith('/assets/')) return next();
-    const token = req.headers['x-auth-token'] || req.query.token;
+    if (
+      req.path === '/api/health' ||
+      req.path === '/api/pair' ||
+      req.path === '/api/claim' ||
+      req.path.startsWith('/update-dist/') ||
+      req.path === '/' ||
+      req.path === '/manifest.webmanifest' ||
+      req.path === '/mobile-sw.js' ||
+      req.path.startsWith('/assets/')
+    ) return next();
+    const authHeader = req.headers.authorization;
+    const token = req.headers['x-auth-token']
+      || (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null)
+      || req.query.token;
     // Master house token (PC-to-PC sync, legacy links) or a per-device phone token.
     if (pairing.verifyToken(token).ok) return next();
     res.status(401).json({ error: 'Unauthorized' });

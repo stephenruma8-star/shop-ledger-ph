@@ -2,15 +2,16 @@ const http = require('http');
 const crypto = require('crypto');
 const logger = require('./logger.js');
 
-function sendFrame(socket, payload) {
+function sendFrame(socket, payload, opcode = 0x1) {
   if (!socket || socket.destroyed) return;
-  const len = payload.length;
+  const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(payload || '');
+  const len = buf.length;
   const header = Buffer.alloc(len < 126 ? 2 : len < 65536 ? 4 : 10);
-  header[0] = 0x81;
+  header[0] = 0x80 | (opcode & 0x0f);
   if (len < 126) header[1] = len;
   else if (len < 65536) { header[1] = 126; header.writeUInt16BE(len, 2); }
   else { header[1] = 127; header.writeBigUInt64BE(BigInt(len), 2); }
-  socket.write(Buffer.concat([header, payload]));
+  socket.write(Buffer.concat([header, buf]));
 }
 
 function readFrame(buf) {
@@ -57,8 +58,8 @@ function startWsServer({ port, token, verify, onMessage, onClose }) {
         const frame = readFrame(client.buffer);
         if (!frame) break;
         client.buffer = client.buffer.slice(frame.consumed);
-        if (frame.opcode === 0x8) { sendFrame(socket, Buffer.from([0x8, 0x0])); socket.end(); break; }
-        if (frame.opcode === 0x9) { sendFrame(socket, Buffer.concat([Buffer.from([0x8a, 0x0]), frame.payload])); continue; }
+        if (frame.opcode === 0x8) { sendFrame(socket, Buffer.alloc(0), 0x8); socket.end(); break; }
+        if (frame.opcode === 0x9) { sendFrame(socket, frame.payload, 0xa); continue; }
         if (frame.opcode === 0x1) {
           let msg = null;
           try { msg = JSON.parse(frame.payload.toString('utf8')); } catch (e) {}

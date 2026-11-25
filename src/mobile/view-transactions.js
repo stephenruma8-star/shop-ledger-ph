@@ -115,13 +115,13 @@ async function openTxnDetail(id) {
     ${canReturn && (t.items || []).length ? `<p class="text-[11px] text-gray-500 mb-2">${T('ret.pick_hint')}</p>` : ''}
     <div class="space-y-1.5 mb-3">
       ${(t.items || []).map((it, idx) => {
-        const payoff = (parseFloat(it.amount) || 0) > 0 ? parseFloat(it.amount) : (parseFloat(it.qty) || 1) * (it.unitCost || it.price || 0);
+        const qty = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1; const payoff = (parseFloat(it.amount) || 0) > 0 ? parseFloat(it.amount) : qty * (it.unitCost || it.price || 0);
         const clientBal = t.clientId ? ((((data.clients || []).find(x => String(x.id) === String(t.clientId))) || {}).balance || 0) : 0;
         const canSettle = t.clientId && (t.status === 'pending') && t.paymentMethod !== 'Cash' && !it.settled && clientBal > 0;
         return `<div class="py-1">
         <div class="flex justify-between text-sm gap-2 ${canReturn ? 'rounded-xl px-2 -mx-2 py-1' : ''}" ${canReturn ? `id="ret-line-${idx}" onclick="toggleReturnLine(${idx})" style="cursor:pointer"` : ''}>
-          <span class="text-gray-200 truncate">${esc(it.description || it.name || 'Item')} <span class="text-gray-500">x${it.qty || 1}</span></span>
-          <span class="num shrink-0">${peso((parseFloat(it.qty) || 1) * (it.unitCost || it.price || 0))}</span>
+          <span class="text-gray-200 truncate">${esc(it.description || it.name || 'Item')} <span class="text-gray-500">x${qty}</span></span>
+          <span class="num shrink-0">${peso(qty * (it.unitCost || it.price || 0))}</span>
         </div>
         ${it.settled ? `<div class="text-[11px] text-green-400 font-semibold mt-0.5">${esc(T('txn.settled_chip', { amt: peso(it.settled.amount), date: it.settled.date || '' }))}</div>`
           : (canSettle ? `<button id="settle-btn-${idx}" onclick="event.stopPropagation();settleTxnLine(${jsArg(t.invoiceNo || t.id)}, ${idx})" class="btn btn-sm mt-1 w-full" style="background:rgba(59,130,246,.14);border:1px solid rgba(59,130,246,.4);color:#93c5fd">${esc(T('txn.settle_item', { amt: peso(payoff) }))}</button>` : '')}

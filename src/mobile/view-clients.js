@@ -163,7 +163,7 @@ async function openClientDetail(id) {
           </div>
           ${(t.items || []).length ? `<div class="mt-1 mb-0.5 pl-2 border-l border-white/10 space-y-0.5">${(t.items || []).map(i => `
             <div class="flex justify-between gap-2 text-[11px] text-gray-500">
-              <span class="truncate">${esc(i.description || i.name || '')}${i.variantName ? ' (${esc(i.variantName)})' : ''} <span class="text-gray-600">x${i.qty || 1}</span>${(i.intRate || 0) > 0 ? ` <span class="text-amber-500">+${i.intRate}%</span>` : ''}</span>
+              <span class="truncate">${esc(i.description || i.name || '')}${i.variantName ? ` (${esc(i.variantName)})` : ''} <span class="text-gray-600">x${i.qty || 1}</span>${(i.intRate || 0) > 0 ? ` <span class="text-amber-500">+${i.intRate}%</span>` : ''}</span>
               <span class="num shrink-0">${peso(i.amount || ((i.qty || 1) * (i.unitCost || 0)))}</span>
             </div>`).join('')}</div>` : ''}
         </div>`).join('') || `<p class="text-[11px] text-gray-500">${T('cli.no_history')}</p>`}
@@ -304,7 +304,7 @@ async function deleteClient(id) {
     clientDeleteArmed = id;
     const btn = document.getElementById('client-del-btn');
     if (btn) btn.textContent = withHistory ? 'Tap again to delete client + all history' : 'Tap again to delete this client';
-    setTimeout(() => { if (clientDeleteArmed === id) { clientDeleteArmed = null; const b = document.getElementById('client-del-btn'); if (b) b.textContent = '🗑 Delete client'; } }, 5000);
+    setTimeout(() => { if (clientDeleteArmed === id) { clientDeleteArmed = null; const b = document.getElementById('client-del-btn'); if (b) b.innerHTML = icon('trash', 14) + ' Delete client'; } }, 5000);
     return;
   }
   clientDeleteArmed = null;

@@ -1,7 +1,7 @@
 import { logAudit } from './auth.js'
 import { dbAdd, dbAll, dbGet, dbPut } from './database.js'
 import { calcInterest, closeModal, escapeHtml, modal, playSound, toast, updateLowStockBadge } from './helpers.js'
-import { now, peso, pesoBal, state, today } from './state.js'
+import { now, peso, pesoBal, round2, state, today } from './state.js'
 import { adjustStock, doPrintReceipt } from './transactions.js'
 
 let _root = null;
@@ -399,9 +399,9 @@ async function sellItems(items, opts, printSize) {
     if (opts.clientId && opts.paymentMethod !== 'Cash') {
       const c = await dbGet('clients', opts.clientId);
       if (c) {
-        c.balance = (c.balance || 0) + grandTotal;
+        c.balance = round2((c.balance || 0) + grandTotal);
         await dbPut('clients', c);
-        rollback.push(() => dbGet('clients', opts.clientId).then(cc => { if (cc) { cc.balance = (cc.balance || 0) - grandTotal; return dbPut('clients', cc); } }));
+        rollback.push(() => dbGet('clients', opts.clientId).then(cc => { if (cc) { cc.balance = round2((cc.balance || 0) - grandTotal); return dbPut('clients', cc); } }));
       }
     }
   } catch (err) {

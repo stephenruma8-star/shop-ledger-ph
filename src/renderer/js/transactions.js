@@ -471,8 +471,8 @@ export async function doSaveTransaction() {
       }
       if (clientId && paymentMethod !== 'Cash') {
         const c = await dbGet('clients', clientId);
-        if (c) { c.balance = (c.balance || 0) + grandTotal; await dbPut('clients', c); }
-        editRollback.push(() => dbGet('clients', clientId).then(cc => { if (cc) { cc.balance = (cc.balance || 0) - grandTotal; return dbPut('clients', cc); } }));
+        if (c) { c.balance = round2((c.balance || 0) + grandTotal); await dbPut('clients', c); }
+        editRollback.push(() => dbGet('clients', clientId).then(cc => { if (cc) { cc.balance = round2((cc.balance || 0) - grandTotal); return dbPut('clients', cc); } }));
       }
       const commissionRateEdit = parseFloat(document.getElementById('tm-commission')?.value || 0);
       const commissionAmountEdit = round2(grandTotal * commissionRateEdit / 100);
@@ -531,9 +531,9 @@ export async function doSaveTransaction() {
       if (clientId && paymentMethod !== 'Cash') {
         const c = await dbGet('clients', clientId);
         if (c) {
-          c.balance = (c.balance || 0) + grandTotal;
+          c.balance = round2((c.balance || 0) + grandTotal);
           await dbPut('clients', c);
-          rollback.push(() => dbGet('clients', clientId).then(cc => { if (cc) { cc.balance = (cc.balance || 0) - grandTotal; return dbPut('clients', cc); } }));
+          rollback.push(() => dbGet('clients', clientId).then(cc => { if (cc) { cc.balance = round2((cc.balance || 0) - grandTotal); return dbPut('clients', cc); } }));
         }
       }
     } catch (err) {

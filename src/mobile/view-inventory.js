@@ -7,7 +7,7 @@ async function renderInventory() {
   invFilter = 'all';
   invShown = 40;
   invSearch = '';
-  const low = data.inventory.filter(i => (i.stock || 0) <= (i.lowStock || 5)).length;
+  const low = data.inventory.filter(i => (i.stock || 0) <= (i.lowStock ?? 5)).length;
   const todayStr = phoneToday();
   const expiring = (data.inventory || []).filter(i => {
     if (!i.expiryDate) return false;
@@ -49,7 +49,7 @@ function invListHTML(items) {
       <div class="flex-1 min-w-0">
         <div class="font-semibold text-sm text-gray-200 truncate">${esc(i.name)}</div>
         <div class="text-[11px] text-gray-500">${peso(i.price)} ${T('sale.each')}${expSoon ? ' · <span class="text-amber-400 font-semibold">' + icon('hourglass', 12) + ' ' + esc(i.expiryDate) + '</span>' : ''}</div>
-        <div class="text-xs font-bold mt-0.5 ${stock <= 0 ? 'text-red-400' : stock <= (i.lowStock || 5) ? 'text-amber-400' : 'text-green-400'}">${stock <= 0 ? T('inv.oos') : T('inv.left', { n: stock })}</div>
+        <div class="text-xs font-bold mt-0.5 ${stock <= 0 ? 'text-red-400' : stock <= (i.lowStock ?? 5) ? 'text-amber-400' : 'text-green-400'}">${stock <= 0 ? T('inv.oos') : T('inv.left', { n: stock })}</div>
       </div>
       <button onclick="openQuick(${i.id})" class="btn btn-sm ${stock <= 0 ? 'btn-ghost text-gray-500 cursor-not-allowed' : 'btn-primary'}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>${T('home.sell')}</button>
       <button onclick="photoForItem(${jsArg(i.id)})" title="${esc(T('photo.take'))}" class="btn btn-ghost btn-sm px-2">${icon('camera', 14)}</button>
@@ -74,8 +74,8 @@ function invExpiringItems() {
 }
 function invReorderItems() {
   return (data.inventory || [])
-    .filter(i => (i.stock || 0) <= (i.lowStock || 5))
-    .sort((a, b) => ((a.stock || 0) / (a.lowStock || 5)) - ((b.stock || 0) / (b.lowStock || 5)));
+    .filter(i => (i.stock || 0) <= (i.lowStock ?? 5))
+    .sort((a, b) => ((a.stock || 0) / Math.max(1, a.lowStock ?? 5)) - ((b.stock || 0) / Math.max(1, b.lowStock ?? 5)));
 }
 function invFilterItems() {
   if (invFilter === 'expiring') return invExpiringItems();
@@ -222,7 +222,7 @@ async function submitItemForm(id) {
     category: val('if-category').trim(),
     sellPrice: parseFloat(val('if-sell')) || 0, costPrice: parseFloat(val('if-cost')) || 0,
     stock: parseInt(val('if-stock')) || 0,
-    minStock: parseInt(val('if-min')) || 5, lowStock: parseInt(val('if-min')) || 5,
+    minStock: (m => isNaN(m) ? 5 : Math.max(0, m))(parseInt(val('if-min'))), lowStock: (m => isNaN(m) ? 5 : Math.max(0, m))(parseInt(val('if-min'))),
     unit: val('if-unit').trim() || 'pcs', variants, expiryDate: validDateStr(val('if-expiry'))
   };
   try {
@@ -241,7 +241,7 @@ async function deleteItemForm(id) {
     itemDeleteArmed = id;
     const btn = document.getElementById('item-del-btn');
     if (btn) btn.textContent = 'Tap again to delete this item';
-    setTimeout(() => { if (itemDeleteArmed === id) { itemDeleteArmed = null; const b = document.getElementById('item-del-btn'); if (b) b.textContent = '🗑 Delete item'; } }, 5000);
+    setTimeout(() => { if (itemDeleteArmed === id) { itemDeleteArmed = null; const b = document.getElementById('item-del-btn'); if (b) b.innerHTML = icon('trash', 14) + ' Delete item'; } }, 5000);
     return;
   }
   itemDeleteArmed = null;

@@ -569,5 +569,24 @@ ok(!(await A('GET', '/api/clients')).some(c => String(c.id) === String(delC.id))
 ok(!(await A('GET', '/api/transactions?limit=500')).some(t => String(t.clientId) === String(delC.id)), 'force delete removes the client sales');
 await throws(404, () => A('DELETE', '/api/clients/999999'), 'client delete 404s on an unknown id');
 
+// auto-created sale item attaches invId onto transaction lines, partial expense PUT keeps metadata, PO receive + return update variants
+const autoSale = await A('POST', '/api/sales', { items: [{ description: 'BrandNewCookie', qty: 2, unitCost: 15 }], paymentMethod: 'Cash' });
+const autoTxn = await A('GET', '/api/transactions/' + autoSale.invoiceNo);
+ok(Boolean(autoTxn.items[0].invId), 'auto-created inventory item links invId onto transaction items');
+await A('POST', '/api/expenses', { description: 'Elec', amount: 100, category: 'Utilities', date: '2026-03-01', payee: 'MERALCO' });
+const expU = (await A('GET', '/api/expenses')).find(e => e.description === 'Elec');
+await A('POST', '/api/expenses/' + expU.id, { description: 'Elec Bill', amount: 120 }, 'PUT');
+const expAfter = (await A('GET', '/api/expenses')).find(e => e.id === expU.id);
+ok(expAfter.category === 'Utilities' && expAfter.date === '2026-03-01' && expAfter.payee === 'MERALCO', 'partial expense PUT preserves category/date/payee');
+const varItem = await A('POST', '/api/inventory', { name: 'ShirtVar', sellPrice: 200, stock: 5, minStock: 0, lowStock: 0, variants: [{ name: 'M', stock: 5 }] });
+ok((await A('GET', '/api/inventory')).find(i => i.id === varItem.id).lowStock === 0, 'minStock/lowStock of 0 preserved');
+const varSale = await A('POST', '/api/sales', { items: [{ description: 'ShirtVar', qty: 2, unitCost: 200, invId: varItem.id, variantName: 'M' }], paymentMethod: 'Cash' });
+await A('POST', '/api/returns', { invoiceNo: varSale.invoiceNo, items: [{ invId: varItem.id, description: 'ShirtVar', qty: 1 }] });
+ok((await A('GET', '/api/inventory')).find(i => i.id === varItem.id).variants[0].stock === 4, 'partial return restocks variant stock');
+const poVar = await A('POST', '/api/purchase-orders', { supplierId: sup.id, items: [{ invId: varItem.id, name: 'ShirtVar', price: 120, qty: 3, variantName: 'M' }] });
+const poVarId = (await A('GET', '/api/purchase-orders')).find(p => p.poNo === poVar.poNo).id;
+await A('POST', '/api/purchase-orders/' + poVarId + '/receive', {});
+ok((await A('GET', '/api/inventory')).find(i => i.id === varItem.id).variants[0].stock === 7, 'PO receive updates variant stock');
+
 console.log(`\nSTANDALONE STORE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -44,7 +44,7 @@ async function renderReports() {
       <h3 class="card-title mb-2"><span class="icon-tile bg-amber-500/15 text-amber-400"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span>${T('rep.week')}</h3>
       <div class="flex items-end gap-2" style="height:6rem">
         ${(r.week || []).map(d => {
-          const h = Math.max(4, Math.round((Math.max(d.sales, d.expenses) / weekMax) * 4.5));
+          const h = Math.max(0.2, Math.round((Math.max(d.sales, d.expenses) / weekMax) * 4.5 * 100) / 100);
           return `
           <div class="flex-1 flex flex-col items-center justify-end gap-1">
             <div class="w-full rounded-t-lg bg-blue-500/70" style="height:${h}rem" title="Sales ${peso(d.sales)}"></div>

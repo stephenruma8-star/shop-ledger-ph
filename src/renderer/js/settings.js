@@ -702,6 +702,7 @@ export async function testThermalPrint() {
 export function openUserModal(id) {
   const isEdit = !!id;
   const u = isEdit ? state.users.find(x => x.id === id) : null;
+  if (isEdit && !u) { toast('User not found', 'error'); return; }
   modal(`
     <div class="p-6">
       <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-bold">${isEdit ? 'Edit' : 'New'} User</h3><button onclick="closeModal()" class="text-gray-400 hover:text-gray-600"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
@@ -734,6 +735,7 @@ export async function saveUser(id) {
   ])) return;
   if (id) {
     const u = await dbGet('users', id);
+    if (!u) { toast('User not found', 'error'); return; }
     u.name = name; u.role = role;
     if (password) u.password = await hashPassword(password);
     await dbPut('users', u);

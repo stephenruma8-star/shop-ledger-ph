@@ -2,7 +2,7 @@ import { logAudit } from './auth.js'
 import { dbAdd, dbAll, dbDel, dbGet, dbPut } from './database.js'
 import { closeModal, confirmModal, dbLoad, debounce, escapeHtml, itemThumbHtml, modal, pushUndo, requireFields, searchData, showUndoToast, toast, updateLowStockBadge } from './helpers.js'
 import { escHtml } from './printLayout.js'
-import { now, peso, state } from './state.js'
+import { now, peso, state, today } from './state.js'
 import { getQty } from './transactions.js'
 
 export async function viewInventory(root) {
@@ -33,8 +33,9 @@ export function renderInvTable() {
   if (sorted.length === 0) { container.innerHTML = '<div class="text-center py-12 text-gray-400"><svg class="mx-auto mb-3" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><p class="font-medium">No inventory items</p><p class="text-sm mt-1">Add products to track stock levels</p></div>'; return; }
   container.innerHTML = `<table class="data-table"><thead><tr><th class="p-3 w-10"><input type="checkbox" onchange="document.querySelectorAll('.inv-check').forEach(c=>c.checked=this.checked);toggleInvBulkBar()" /></th><th class="p-3 w-12">Photo</th><th class="p-3">Name</th><th class="p-3">SKU</th><th class="p-3">Category</th><th class="p-3 text-right">Price</th>        <th class="p-3 text-right">Cost</th><th class="p-3 text-center">Stock</th><th class="p-3 text-left">Unit</th><th class="p-3">Expiry</th><th class="p-3 text-center">Actions</th></tr></thead>
     <tbody>${sorted.map(i => {
-      const low = (i.stock || 0) <= (i.minStock || 5);
-      const todayStr = new Date().toISOString().slice(0,10);
+      const minLvl = i.lowStock ?? i.minStock ?? 5;
+      const low = (i.stock || 0) <= minLvl;
+      const todayStr = today();
       let expiryCell = '<span class="text-gray-400">-</span>';
       if (i.expiryDate) {
         const expDate = i.expiryDate;
@@ -49,7 +50,7 @@ export function renderInvTable() {
         <td class="p-3 font-medium">${escapeHtml(i.name)}</td><td class="p-3 text-gray-500">${escapeHtml(i.sku || '-')}</td>
         <td class="p-3">${escapeHtml(i.category || '-')}</td><td class="p-3 text-right">${peso(i.sellPrice||i.price||0)}</td>
         <td class="p-3 text-right text-gray-500">${peso(i.costPrice||0)}</td>
-        <td class="p-3 text-center"><div class="flex flex-col items-center gap-1"><span class="${low ? 'text-red-600 font-bold' : ''}">${i.stock || 0}</span><div class="progress-bar w-16 ${low ? 'progress-red' : (i.stock || 0) > (i.minStock || 5) * 2 ? 'progress-green' : 'progress-yellow'}"><div class="progress-fill" style="width:${Math.min(100, ((i.stock || 0) / Math.max(1, (i.minStock || 5) * 2)) * 100)}%"></div></div></div></td>
+        <td class="p-3 text-center"><div class="flex flex-col items-center gap-1"><span class="${low ? 'text-red-600 font-bold' : ''}">${i.stock || 0}</span><div class="progress-bar w-16 ${low ? 'progress-red' : (i.stock || 0) > minLvl * 2 ? 'progress-green' : 'progress-yellow'}"><div class="progress-fill" style="width:${Math.min(100, ((i.stock || 0) / Math.max(1, minLvl * 2)) * 100)}%"></div></div></div></td>
         <td class="p-3 text-left text-gray-500 text-xs">${escapeHtml(i.unit||'pcs')}${i.variants && i.variants.length ? `<br><span class="text-blue-500 font-medium">${i.variants.length} vars</span>` : ''}</td>
         <td class="p-3">${expiryCell}</td>
         <td class="p-3 text-center">
@@ -141,6 +142,7 @@ export function generateProductBarcode(id) {
 export function openInventoryModal(id) {
   const isEdit = !!id;
   const i = isEdit ? state.inventory.find(x => x.id === id) : null;
+  if (isEdit && !i) { toast('Item not found', 'error'); return; }
   _invImage = isEdit ? (i.image || null) : null;
   modal(`
     <div class="p-6">
@@ -169,7 +171,7 @@ export function openInventoryModal(id) {
         </div>
         <div class="grid grid-cols-3 gap-3">
           <div><label class="text-xs text-gray-500 block">Stock *</label><input id="if-stock" type="number" value="${isEdit ? (i.stock||0) : '0'}" class="w-full px-3 py-2 border dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800" /></div>
-          <div><label class="text-xs text-gray-500 block">Min Stock</label><input id="if-min" type="number" value="${isEdit ? (i.minStock||5) : '5'}" class="w-full px-3 py-2 border dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800" /></div>
+          <div><label class="text-xs text-gray-500 block">Min Stock</label><input id="if-min" type="number" value="${isEdit ? (i.lowStock ?? i.minStock ?? 5) : '5'}" class="w-full px-3 py-2 border dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800" /></div>
           <div><label class="text-xs text-gray-500 block">Unit</label><input id="if-unit" value="${isEdit ? escapeHtml(i.unit||'') : ''}" class="w-full px-3 py-2 border dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800" placeholder="pcs, kg, L..." /></div>
         </div>
         <div class="mb-3">
@@ -227,14 +229,16 @@ export async function saveInv(id) {
   const expiryEl = document.getElementById('inv-expiry');
   const expiryDate = expiryEl ? expiryEl.value || '' : '';
 
+  const parsedMin = parseInt(mnEl.value);
+  const minVal = Number.isFinite(parsedMin) ? Math.max(0, parsedMin) : 5;
   const obj = {
     name, sku, barcode,
     category: ctEl.value.trim(),
     sellPrice: parseFloat(prEl.value) || 0,
     costPrice: parseFloat(csEl.value) || 0,
     stock: totalStock,
-    minStock: parseInt(mnEl.value) || 5,
-    lowStock: parseInt(mnEl.value) || 5,
+    minStock: minVal,
+    lowStock: minVal,
     unit: (unEl ? unEl.value.trim() : '') || 'pcs',
     variants: variants.length > 0 ? variants : undefined,
     image: _invImage || undefined,
@@ -280,12 +284,14 @@ export async function deleteInv(id) {
     redo: async () => {
       await dbDel('inventory', snapshot.id);
       state.inventory = await dbAll('inventory');
+      updateLowStockBadge();
       renderInvTable();
       toast('Item deleted: ' + snapshot.name, 'info');
     }
   });
   await dbDel('inventory', id);
   state.inventory = await dbAll('inventory');
+  updateLowStockBadge();
   renderInvTable();
   toast('Item deleted');
   showUndoToast();
@@ -294,7 +300,7 @@ export async function deleteInv(id) {
 export function showReorderSuggestions() {
   const sec = document.getElementById('reorderSection');
   if (!sec) return;
-  const needsReorder = state.inventory.filter(i => (i.stock || 0) <= (i.minStock || 5)).sort((a, b) => ((a.stock||0)/(a.minStock||5)) - ((b.stock||0)/(b.minStock||5)));
+  const needsReorder = state.inventory.filter(i => (i.stock || 0) <= (i.lowStock ?? i.minStock ?? 5)).sort((a, b) => ((a.stock||0)/Math.max(1, a.lowStock ?? a.minStock ?? 5)) - ((b.stock||0)/Math.max(1, b.lowStock ?? b.minStock ?? 5)));
   if (needsReorder.length === 0) {
     sec.classList.add('hidden'); toast('All items sufficiently stocked', 'success'); return;
   }
@@ -428,7 +434,7 @@ export function viewItemHistory(id) {
 
 
 export function filterExpiringSoon() {
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = today();
   const expiring = state.inventory.filter(i => {
     if (!i.expiryDate) return false;
     const diffDays = Math.ceil((new Date(i.expiryDate) - new Date(todayStr)) / 86400000);

@@ -607,7 +607,7 @@ export async function settleTxnItemCore(invoiceNo, idx) {
   const allSettled = items.length > 0 && items.every(x => x && x.settled);
   if (allSettled) t.status = 'paid';
   await dbPut('transactions', t);
-  c.balance = (c.balance || 0) - amount;
+  c.balance = round2((c.balance || 0) - amount);
   await dbPut('clients', c);
   await logAudit('settle', `Settled ${it.description || it.name} (${invoiceNo}) - ${peso(amount)}`);
   state.transactions = await dbAll('transactions');

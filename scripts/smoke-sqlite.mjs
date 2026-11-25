@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
-const { registerDbIpc, closeDb } = require('../src/main/db.js');
+const { registerDbIpc, closeDb, snapshot, replaceWith } = require('../src/main/db.js');
 
 let passed = 0, failed = 0;
 const ok = (cond, name) => { if (cond) { passed++; console.log('  ok ' + name); } else { failed++; console.error('  FAIL ' + name); } };
@@ -115,6 +115,9 @@ ok(reopen.needMigration === false, 'reopen after close: data persisted, no migra
 ok((await invoke(h2, 'db-all', { store: 'clients' })).length === 2, 'reopen: records persisted');
 
 // 15 SQLCipher at-rest encryption round trip
+const plainSnap = join(userData, 'plain-snap.sqlite');
+const snapRes = await snapshot(plainSnap);
+ok(snapRes && snapRes.ok === true, 'plaintext snapshot taken before encryption');
 const shortPw = await invoke(h2, 'db-encrypt', { password: 'short' });
 ok(shortPw && shortPw.ok === false, 'db-encrypt rejects short passwords');
 const enc1 = await invoke(h2, 'db-encrypt', { password: 'sqlcipher-test-pw' });
@@ -145,6 +148,16 @@ const st2 = await invoke(hE, 'db-encryption-status');
 ok(st2 && st2.encrypted === false, 'encryption status reports plaintext after disable');
 ok((await invoke(hE, 'db-all', { store: 'clients' })).length === 2, 'data intact after disable');
 ok(readFileSync(reopen.path).slice(0, 16).toString('ascii') === 'SQLite format 3\u0000', 'file is plaintext SQLite after disable');
+
+// 18 relational migration + encrypted restore round-trip
+const rel = await invoke(hE, 'db-migrate-relational');
+ok(rel && rel.ok === true && rel.counts.transactions === 2, 'migrateToRelational migrates all transaction columns');
+const enc2 = await invoke(hE, 'db-encrypt', { password: 'sqlcipher-test-pw3' });
+ok(enc2 && enc2.ok === true, 're-encrypt for replaceWith check');
+const repEnc = await replaceWith(plainSnap);
+ok(repEnc && repEnc.ok === true, 'replaceWith on encrypted DB succeeds');
+const st3 = await invoke(hE, 'db-encryption-status');
+ok(st3 && st3.encrypted === true, 'replaceWith keeps SQLCipher session key active');
 
 await closeDb();
 rmSync(userData, { recursive: true, force: true });

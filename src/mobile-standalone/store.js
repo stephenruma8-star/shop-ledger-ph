@@ -321,6 +321,10 @@ function _cleanInvInput(b) {
   const stock = variants.length
     ? variants.reduce((s, v) => s + v.stock, 0)
     : Math.max(0, parseInt(b.stock) || 0);
+  const rawMin = parseInt(b.minStock ?? b.lowStock);
+  const rawLow = parseInt(b.lowStock ?? b.minStock);
+  const minStock = Number.isFinite(rawMin) ? Math.max(0, rawMin) : 5;
+  const lowStock = Number.isFinite(rawLow) ? Math.max(0, rawLow) : minStock;
   return {
     name: String(b.name || '').trim(),
     sku: String(b.sku || '').trim().slice(0, 40),
@@ -329,8 +333,8 @@ function _cleanInvInput(b) {
     sellPrice: Math.max(0, parseFloat(b.sellPrice ?? b.price) || 0),
     costPrice: Math.max(0, parseFloat(b.costPrice) || 0),
     stock,
-    minStock: Math.max(0, parseInt(b.minStock ?? b.lowStock) || 5),
-    lowStock: Math.max(0, parseInt(b.lowStock ?? b.minStock) || 5),
+    minStock,
+    lowStock,
     unit: String(b.unit || 'pcs').trim().slice(0, 12) || 'pcs',
     variants,
     expiryDate: String(b.expiryDate || '').slice(0, 10)
@@ -541,11 +545,6 @@ async function _applySale(body) {
       amount: _r2(lineSub(i) + lineInt(i))
     }));
     const now = new Date().toISOString();
-    await db.run(
-      'INSERT INTO transactions (invoiceNo, clientId, clientName, date, createdAt, items, subtotal, totalInterest, discount, scDiscount, grandTotal, paymentMethod, status, balanceAdded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
-      [invoiceNo, clientId || null, clientName, _todayStr(), now, JSON.stringify(storedItems), subtotal, totalInterest, d, grandTotal, payMethod, grandTotal <= 0 ? 'paid' : 'pending', (clientId && payMethod !== 'Cash') ? 1 : 0]
-    );
-    await _audit('sale', 'Mobile sale ' + invoiceNo + ' - ₱' + grandTotal.toFixed(2) + ' (phone)');
     for (const item of storedItems) {
       let invId = item.invId;
       if (!invId && item.description) {
@@ -566,8 +565,16 @@ async function _applySale(body) {
           }
         }
       }
-      if (invId) {
-        const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [invId]);
+      if (invId) item.invId = invId;
+    }
+    await db.run(
+      'INSERT INTO transactions (invoiceNo, clientId, clientName, date, createdAt, items, subtotal, totalInterest, discount, scDiscount, grandTotal, paymentMethod, status, balanceAdded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
+      [invoiceNo, clientId || null, clientName, _todayStr(), now, JSON.stringify(storedItems), subtotal, totalInterest, d, grandTotal, payMethod, grandTotal <= 0 ? 'paid' : 'pending', (clientId && payMethod !== 'Cash') ? 1 : 0]
+    );
+    await _audit('sale', 'Mobile sale ' + invoiceNo + ' - ₱' + grandTotal.toFixed(2) + ' (phone)');
+    for (const item of storedItems) {
+      if (item.invId) {
+        const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [item.invId]);
         if (inv) {
           const q = parseInt(item.qty) || 1;
           let variants = _parseJson(inv.variants, []);
@@ -767,7 +774,7 @@ async function _apiSettleItem(body) {
   await db.run('UPDATE transactions SET items = ? WHERE id = ?', [JSON.stringify(items), t.id]);
   const allSettled = items.length > 0 && items.every(x => x && x.settled);
   if (allSettled) await db.run("UPDATE transactions SET status = 'paid' WHERE id = ?", [t.id]);
-  await db.run('UPDATE clients SET balance = ? WHERE id = ?', [(c.balance || 0) - amount, c.id]);
+  await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - amount), c.id]);
   await _audit('settle', 'Settled item ' + (it.description || it.name || '') + ' (' + t.invoiceNo + ') - ₱' + amount.toFixed(2) + ' (phone)');
   _bump();
   return { success: true, amount, paymentId: (pr && pr.lastID) || 0, allSettled };
@@ -908,7 +915,16 @@ async function _apiReturns(body) {
     for (const item of items) {
       if (item.invId) {
         const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [item.invId]);
-        if (inv) await db.run('UPDATE inventory SET stock = ? WHERE id = ?', [(inv.stock || 0) + Math.abs(parseInt(item.qty) || 1), inv.id]);
+        if (inv) {
+          const q = Math.abs(parseInt(item.qty) || 1);
+          let variants = _parseJson(inv.variants, []);
+          if (item.variantName && Array.isArray(variants)) {
+            variants = variants.map(v => v.name === item.variantName
+              ? Object.assign({}, v, { stock: (v.stock || 0) + q }) : v);
+          }
+          await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?',
+            [(inv.stock || 0) + q, JSON.stringify(variants), inv.id]);
+        }
       }
     }
     if (orig.clientId && (orig.paymentMethod || 'Cash') !== 'Cash') {
@@ -1009,8 +1025,12 @@ async function _apiExpenses(method, parts, body) {
     if (!_validateAmount(amountNum) || amountNum <= 0) throw _apiErr(400, 'Valid amount required');
     const e = await db.get('SELECT * FROM expenses WHERE id = ?', [parts[0]]);
     if (!e) throw _apiErr(404, 'Expense not found');
+    const nextDesc = b.description !== undefined ? _sanitize(b.description) : (e.description || '');
+    const nextCat = b.category !== undefined ? (_EXPENSE_CATS.includes(b.category) ? b.category : 'Other') : (e.category || 'Other');
+    const nextDate = b.date !== undefined ? (_sanitize(b.date) || e.date || _todayStr()) : (e.date || _todayStr());
+    const nextPayee = b.payee !== undefined ? _sanitize(b.payee) : (e.payee || '');
     await db.run('UPDATE expenses SET description = ?, amount = ?, category = ?, date = ?, payee = ? WHERE id = ?',
-      [_sanitize(b.description), amountNum, _EXPENSE_CATS.includes(b.category) ? b.category : 'Other', _sanitize(b.date) || _todayStr(), _sanitize(b.payee), e.id]);
+      [nextDesc, amountNum, nextCat, nextDate, nextPayee, e.id]);
     await _audit('expense-edit', 'Mobile expense edit (phone)');
     _bump();
     return { success: true };
@@ -1239,7 +1259,16 @@ async function _apiPOs(method, parts, body) {
     for (const it of _parseJson(po.items, [])) {
       if (it.invId) {
         const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [it.invId]);
-        if (inv) await db.run('UPDATE inventory SET stock = ? WHERE id = ?', [(inv.stock || 0) + (parseInt(it.qty) || 1), inv.id]);
+        if (inv) {
+          const q = parseInt(it.qty) || 1;
+          let variants = _parseJson(inv.variants, []);
+          if (it.variantName && Array.isArray(variants)) {
+            variants = variants.map(v => v.name === it.variantName
+              ? Object.assign({}, v, { stock: (v.stock || 0) + q }) : v);
+          }
+          await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?',
+            [(inv.stock || 0) + q, JSON.stringify(variants), inv.id]);
+        }
       }
     }
     await db.run('INSERT INTO expenses (date, category, description, amount, payee, createdAt) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1292,7 +1321,7 @@ async function _apiReports(query) {
   const mStr = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : tStr.slice(0, 7);
   const refundAbs = (t) => Math.abs(t.grandTotal || 0);
   const topItems = {};
-  txns.filter(_active).forEach(t => {
+  txns.filter(t => _active(t) && t.status !== 'return').forEach(t => {
     _parseJson(t.items, []).forEach(it => {
       const nm = it.description || it.name || 'Item';
       const q = parseInt(it.qty) || 1;
