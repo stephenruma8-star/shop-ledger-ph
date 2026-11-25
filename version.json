@@ -1,5 +1,5 @@
 {
-    "version":  "3.37.38",
-    "buildDate":  "2026-11-19T00:00:00.000Z",
-    "notes":  "Phone print previews now open in the bond-paper look by default, with A4/Letter/Legal and portrait/landscape choices that are remembered for Print and Save PDF. Android printing honors the chosen paper size and orientation, and client statements match the receipt styling. Desktop printing and reports are unchanged. Phone 4.8.57 has the same changes."
+    "version": "3.37.39",
+    "buildDate": "2026-11-25T00:00:00.000Z",
+    "notes": "Bug fixes across SQLCipher migration/restore, LAN API auth/inventory/expense/PO handling, WebSocket control frames, desktop password change, and mobile/standalone inventory, returns, and reports. Phone 4.8.60 includes the matching mobile fixes."
 }

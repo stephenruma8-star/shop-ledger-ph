@@ -54,7 +54,12 @@ function findBuildTool(name) {
 }
 function sh(cmd, args) {
   try {
-    return { ok: true, out: execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' }) };
+    if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(cmd)) {
+      const q = (s) => (/^[A-Za-z0-9._\\/:-]+$/.test(String(s)) ? String(s) : '"' + String(s).replace(/"/g, '\\"') + '"');
+      const line = [q(cmd), ...args.map(q)].join(' ');
+      return { ok: true, out: execFileSync('cmd.exe', ['/d', '/s', '/c', `"${line}"`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsVerbatimArguments: true }) };
+    }
+    return { ok: true, out: execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (e) {
     return { ok: false, out: (e.stdout || '') + (e.stderr || '') };
   }
@@ -84,14 +89,20 @@ if (!apk) {
       console.log('  OK  signed by: ' + dn.trim() + (schemes.length ? ' (' + schemes.join(' | ') + ')' : ''));
     }
     const badging = sh(aapt, ['dump', 'badging', apk]);
-    const perms = (badging.out.match(/uses-permission: name='([^']+)'/g) || [])
-      .map(l => l.replace(/.*name='/, '').replace(/'$/, ''));
-    const unexpected = perms.filter(p => !ALLOW.has(p));
-    if (unexpected.length) {
-      console.error('FAIL - unexpected permission(s): ' + unexpected.join(', '));
+    if (!badging.ok) {
+      console.error('FAIL - could not inspect APK permissions');
+      console.error(badging.out.trim());
       failed = true;
     } else {
-      console.log('  OK  permissions: ' + perms.length + ' declared, all allow-listed');
+      const perms = (badging.out.match(/uses-permission: name='([^']+)'/g) || [])
+        .map(l => l.replace(/.*name='/, '').replace(/'$/, ''));
+      const unexpected = perms.filter(p => !ALLOW.has(p));
+      if (unexpected.length) {
+        console.error('FAIL - unexpected permission(s): ' + unexpected.join(', '));
+        failed = true;
+      } else {
+        console.log('  OK  permissions: ' + perms.length + ' declared, all allow-listed');
+      }
     }
   }
 }
