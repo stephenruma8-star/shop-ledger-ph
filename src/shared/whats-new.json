@@ -33,6 +33,25 @@
     ]
   },
   {
+    "id": "mobile-4.8.63",
+    "app": "mobile",
+    "version": "4.8.63",
+    "date": "2026-12-03",
+    "title": {
+      "en": "New Dark Glass app icon and launch screen",
+      "fil": "Bagong Dark Glass na app icon at launch screen"
+    },
+    "changes": [
+      {
+        "type": "improved",
+        "text": {
+          "en": "Updated the phone app icon to the new Dark Glass POS card with the Peso emblem, full adaptive icon support, and matching launch splash screens.",
+          "fil": "Pinalitan ang phone app icon ng bagong Dark Glass POS card na may simbolong Peso, buong adaptive icon support, at tugmang launch splash screens."
+        }
+      }
+    ]
+  },
+  {
     "id": "mobile-4.8.62",
     "app": "mobile",
     "version": "4.8.62",

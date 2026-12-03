@@ -34,7 +34,7 @@ const version = { desktopVersion: pkg.version, syncedAt: new Date().toISOString(
 const standaloneDir = (...p) => resolve(root, 'mobile-app', 'www', 'app', ...p);
 const standaloneMirrors = [
   ['src/renderer/assets/tailwind.css', 'assets/tailwind.css'],
-  ['src/renderer/assets/icon.png', 'assets/icon.png'],
+  ['mobile-app/assets/icon.png', 'assets/icon.png'],
 ];
 
 let stale = false;

@@ -484,14 +484,14 @@ try {
   ok(setHtml.includes("What's New") && setHtml.includes("See what's new"), "settings shows the What's New card");
 
   // ---- What's New sheet (shared release notes) ----
-  ok(gget(`whatsNewLatest().version`) === '4.8.62', "What's New latest mobile release is 4.8.62");
+  ok(gget(`whatsNewLatest().version`) === '4.8.63', "What's New latest mobile release is 4.8.63");
   ok(gget(`whatsNewEntries().length`) >= 3, "What's New lists recent mobile releases");
   ok(gget(`whatsNewUnseen()`) === true, "What's New starts unseen");
   gcall(`openWhatsNew()`);
   const wnHtml = getEl('modal-root').innerHTML;
-  ok(wnHtml.includes("What's New") && wnHtml.includes('4.8.62') && wnHtml.includes('Bluetooth thermal printing'), "What's New sheet shows the latest release");
+  ok(wnHtml.includes("What's New") && wnHtml.includes('4.8.63') && wnHtml.includes('Dark Glass POS card'), "What's New sheet shows the latest release");
   ok(wnHtml.includes('NEW'), "What's New marks the unseen release");
-  ok(gget(`whatsNewUnseen()`) === false && storage.get('slpWhatsNewSeenMobile') === 'mobile-4.8.62', "opening What's New marks the latest release seen");
+  ok(gget(`whatsNewUnseen()`) === false && storage.get('slpWhatsNewSeenMobile') === 'mobile-4.8.63', "opening What's New marks the latest release seen");
   gcall(`closeQuick()`);
 
   // ---- offline write queue (v3.4.35) ----
