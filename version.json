@@ -1,5 +1,5 @@
 {
-    "version": "3.37.40",
-    "buildDate": "2026-11-25T12:00:00.000Z",
-    "notes": "Aligned mobile client statement preview/print with the 6-column invoice layout (Find printer, signature lines, header text), added client status badges, payment status (Partial/Full/Unpaid) above balance, and crisp print gridlines. Phone 4.8.61 includes the matching mobile updates."
+    "version":  "3.37.39",
+    "buildDate":  "2026-11-26T00:00:00.000Z",
+    "notes":  "What's New is here: a new sidebar button opens bilingual release notes for the latest desktop and phone releases, with an unseen dot that clears when you read them. No popups - the notes wait until you ask. This build also carries every fix from 3.37.38. Phone 4.8.61 adds the same feature from the header sparkle and a Settings card."
 }
