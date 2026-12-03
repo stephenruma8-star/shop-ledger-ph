@@ -214,6 +214,7 @@ body.big-text .btn-sm{font-size:.85rem}
 <div id="offline-banner" class="hidden fixed bottom-[5.1rem] left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-sm gap-2 items-center bg-amber-500 text-white text-xs px-3.5 py-2.5 rounded-xl shadow-lg ring-1 ring-black/20 slide-in">
   <svg class="shrink-0" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
   <span class="flex-1 text-center"><b id="pending-count">0</b> <span data-i18n="ban.pending">pending change(s) — will sync when back online</span></span>
+  <button onclick="openSyncQueueModal()" data-i18n="ban.view" class="btn btn-ghost !text-white !bg-black/20 text-[11px] px-2 py-1 h-auto rounded-lg" style="white-space:nowrap">View</button>
   <button onclick="syncNow()" data-i18n="ban.syncnow" class="btn btn-ghost !text-white !bg-black/25 text-[11px] px-2.5 py-1 h-auto rounded-lg" style="white-space:nowrap">Sync now</button>
 </div>
 

@@ -217,7 +217,7 @@ function createLanApiRouter(deps) {
   // Role gate: cashier phones are limited to counter work (sales, payments,
   // catalog reads, printing). Everything sensitive is owner-only. The house
   // token and legacy sessions without device identity count as owner.
-  const CASHIER_BLOCKED = [/^\/api\/stats/, /^\/api\/expenses/, /^\/api\/reports/, /^\/api\/payments\/export\.csv/, /^\/api\/inventory\/export\.csv/, /^\/api\/settings\//, /^\/api\/sqlite\/enable/, /^\/api\/access-control/, /^\/api\/backups/, /^\/api\/audit/, /^\/api\/returns/, /^\/api\/inventory\/valuation/, /^\/api\/suppliers/, /^\/api\/purchase-orders/];
+  const CASHIER_BLOCKED = [/^\/api\/stats/, /^\/api\/expenses/, /^\/api\/reports/, /^\/api\/payments\/export\.csv/, /^\/api\/inventory\/export\.csv/, /^\/api\/inventory\/import/, /^\/api\/settings\//, /^\/api\/sqlite\/enable/, /^\/api\/access-control/, /^\/api\/backups/, /^\/api\/audit/, /^\/api\/returns/, /^\/api\/inventory\/valuation/, /^\/api\/suppliers/, /^\/api\/purchase-orders/];
   router.use((req, res, next) => {
     try {
       const role = (req.device && req.device.role) || 'owner';
@@ -313,6 +313,40 @@ function createLanApiRouter(deps) {
     if (/^-?\d+$/.test(n)) { const k = parseInt(n, 10); if (Number.isFinite(k) && k !== 0) return k; }
     return 1;
   }
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  function normalizeVatRate(val) {
+    let r = parseFloat(val) || 0;
+    if (r > 1) r = r / 100;
+    return r > 0 ? r : 0;
+  }
+  function calcCogs(txns, invRows) {
+    const byId = {}, byName = {};
+    for (const i of (invRows || [])) {
+      if (i.id != null) byId[String(i.id)] = parseFloat(i.costPrice) || 0;
+      if (i.name) byName[String(i.name).trim().toLowerCase()] = parseFloat(i.costPrice) || 0;
+    }
+    let total = 0;
+    for (const t of (txns || [])) {
+      for (const it of (t.items || [])) {
+        const q = signedQty(it);
+        let uc = parseFloat(it.costPrice);
+        if (!isFinite(uc)) {
+          if (it.invId != null && byId[String(it.invId)] !== undefined) uc = byId[String(it.invId)];
+          else uc = byName[String(it.description || it.name || '').trim().toLowerCase()] || 0;
+        }
+        total += q * (uc || 0);
+      }
+    }
+    return r2(total);
+  }
+  function txnDebtAdded(t) {
+    if (!t || !t.clientId) return 0;
+    const added = t.balanceAdded !== undefined ? !!t.balanceAdded : (t.paymentMethod !== 'Cash');
+    if (!added) return 0;
+    const paid = parseFloat(t.amountPaid);
+    if (isFinite(paid) && paid > 0) return Math.max(0, r2((t.grandTotal || 0) - paid));
+    return t.grandTotal || 0;
+  }
   // Local calendar date — matches the renderer's today() so mobile and desktop
   // aggregates agree even between midnight and 8 AM (PH is UTC+8).
   const localDate = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -357,7 +391,8 @@ function createLanApiRouter(deps) {
   }
 
   router.get('/api/clients', wrap(async (req, res) => {
-    res.json((await load('clients')).clients);
+    const list = (await load('clients')).clients || [];
+    res.json(list.map(c => ({ ...c, creditLimit: parseFloat(c.creditLimit) || 0, redeemedDiscount: parseFloat(c.redeemedDiscount) || 0 })));
   }));
 
   // Client add/edit from phones (counter work: names, phones, addresses).
@@ -376,10 +411,13 @@ function createLanApiRouter(deps) {
       return res.status(403).json({ error: 'Only the owner can set an opening balance', code: 'FORBIDDEN' });
     }
     if (!deps.rendererReady()) return res.status(503).json({ error: 'Window not ready' });
+    const rawLimit = parseFloat(b.creditLimit);
+    const creditLimit = !isCashier && isFinite(rawLimit) && rawLimit > 0 ? Math.min(1e9, r2(rawLimit)) : 0;
     const rec = {
       name, phone: String(b.phone || '').trim().slice(0, 20),
       address: String(b.address || '').trim().slice(0, 200),
       balance: isCashier ? 0 : (isFinite(opening) ? Math.max(-1e9, Math.min(1e9, opening)) : 0),
+      creditLimit,
       dueDate: String(b.dueDate || '').slice(0, 10),
       isSC: !!b.isSC, isPWD: !!b.isPWD, createdAt: new Date().toISOString()
     };
@@ -395,14 +433,18 @@ function createLanApiRouter(deps) {
     if (!name) return res.status(400).json({ error: 'Client name required' });
     if (name.length > 80) return res.status(400).json({ error: 'Name too long (max 80)' });
     if (!deps.rendererReady()) return res.status(503).json({ error: 'Window not ready' });
-    // Balance corrections are owner-only. Cashier edits still save the contact
-    // fields, but any balance they send is ignored (never silently written).
+    // Balance and credit-limit changes are owner-only. Cashier edits still
+    // save the contact fields, but any balance/creditLimit they send is ignored.
     const isCashier = ((req.device && req.device.role) || 'owner') === 'cashier';
     const rawBalance = parseFloat(b.balance);
     const hasBalance = b.balance !== undefined && b.balance !== null && b.balance !== '' && isFinite(rawBalance);
     const balance = hasBalance ? Math.max(-1e9, Math.min(1e9, rawBalance)) : null;
     const setBalance = hasBalance && !isCashier ? `c.balance=${JSON.stringify(balance)};` : '';
-    const ok = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async()=>{const c=await dbGet('clients',${JSON.stringify(req.params.id)});if(!c)return false;c.name=${JSON.stringify(name)};c.phone=${JSON.stringify(String(b.phone || '').trim().slice(0, 20))};c.address=${JSON.stringify(String(b.address || '').trim().slice(0, 200))};c.dueDate=${JSON.stringify(String(b.dueDate || '').slice(0, 10))};c.isSC=${!!b.isSC};c.isPWD=${!!b.isPWD};${setBalance}await dbPut('clients',c);return true;})())`));
+    const hasLimit = b.creditLimit !== undefined && b.creditLimit !== null && b.creditLimit !== '';
+    const rawLimit = parseFloat(b.creditLimit);
+    const creditLimit = hasLimit ? (isFinite(rawLimit) && rawLimit > 0 ? Math.min(1e9, r2(rawLimit)) : 0) : null;
+    const setLimit = hasLimit && !isCashier ? `c.creditLimit=${JSON.stringify(creditLimit)};` : '';
+    const ok = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async()=>{const c=await dbGet('clients',${JSON.stringify(req.params.id)});if(!c)return false;c.name=${JSON.stringify(name)};c.phone=${JSON.stringify(String(b.phone || '').trim().slice(0, 20))};c.address=${JSON.stringify(String(b.address || '').trim().slice(0, 200))};c.dueDate=${JSON.stringify(String(b.dueDate || '').slice(0, 10))};c.isSC=${!!b.isSC};c.isPWD=${!!b.isPWD};${setBalance}${setLimit}await dbPut('clients',c);return true;})())`));
     if (!ok) return res.status(404).json({ error: 'Client not found' });
     try { await deps.rendererExec(`(async()=>{try{await logAudit('client-edit','Updated client ' + ${JSON.stringify(name)} + ${JSON.stringify(devTag(req))});}catch(e){}})()`); } catch (e) {}
     deps.notify({ source: 'api', kind: 'client' });
@@ -460,7 +502,7 @@ function createLanApiRouter(deps) {
       .slice(0, 100)
       .map(p => ({ id: p.id, date: p.date, amount: p.amount, type: p.type, referenceNo: p.referenceNo || '' }));
     res.json({
-      client: { id: c.id, name: c.name, phone: c.phone, address: c.address, balance: c.balance || 0, dueDate: c.dueDate || '', loyaltyPoints: c.loyaltyPoints || 0, isSC: !!c.isSC, isPWD: !!c.isPWD },
+      client: { id: c.id, name: c.name, phone: c.phone, address: c.address, balance: c.balance || 0, creditLimit: parseFloat(c.creditLimit) || 0, dueDate: c.dueDate || '', loyaltyPoints: c.loyaltyPoints || 0, redeemedDiscount: parseFloat(c.redeemedDiscount) || 0, isSC: !!c.isSC, isPWD: !!c.isPWD },
       sales, payments: pays
     });
   }));
@@ -518,8 +560,15 @@ function createLanApiRouter(deps) {
   function cleanInvInput(b) {
     b = b || {};
     const variants = Array.isArray(b.variants)
-      ? b.variants.filter(v => v && String(v.name || '').trim()).slice(0, 20)
-        .map(v => ({ name: String(v.name).trim().slice(0, 40), stock: Math.max(0, parseInt(v.stock) || 0) }))
+      ? b.variants.filter(v => v && String(v.name || '').trim()).slice(0, 50)
+        .map(v => {
+          const out = { name: String(v.name).trim().slice(0, 40), stock: Math.max(0, parseInt(v.stock) || 0) };
+          const vp = parseFloat(v.price);
+          if (isFinite(vp) && vp > 0) out.price = r2(vp);
+          const vb = String(v.barcode || '').trim().slice(0, 40);
+          if (vb) out.barcode = vb;
+          return out;
+        })
       : [];
     const stock = variants.length
       ? variants.reduce((s, v) => s + v.stock, 0)
@@ -539,6 +588,39 @@ function createLanApiRouter(deps) {
       expiryDate: String(b.expiryDate || '').slice(0, 10)
     };
   }
+
+  router.post('/api/inventory/import', wrap(async (req, res) => {
+    const list = (req.body && req.body.items) || [];
+    if (!Array.isArray(list) || !list.length) return res.status(400).json({ error: 'No items to import' });
+    if (list.length > 2000) return res.status(400).json({ error: 'Too many rows (max 2000)' });
+    if (!deps.rendererReady()) return res.status(503).json({ error: 'Window not ready' });
+    const dump = await load('inventory');
+    const all = dump.inventory || [];
+    const seenName = new Set(all.map(i => String(i.name || '').trim().toLowerCase()).filter(Boolean));
+    const seenSku = new Set(all.map(i => String(i.sku || '').trim().toLowerCase()).filter(Boolean));
+    const seenBar = new Set(all.map(i => String(i.barcode || '').trim()).filter(Boolean));
+    const toAdd = [];
+    let skipped = 0;
+    const now = new Date().toISOString();
+    for (const row of list) {
+      const rec = cleanInvInput(row);
+      const nk = rec.name.toLowerCase();
+      const sk = rec.sku.toLowerCase();
+      if (!rec.name || rec.name.length > 80 || seenName.has(nk) || (sk && seenSku.has(sk)) || (rec.barcode && seenBar.has(rec.barcode))) {
+        skipped++; continue;
+      }
+      seenName.add(nk);
+      if (sk) seenSku.add(sk);
+      if (rec.barcode) seenBar.add(rec.barcode);
+      rec.createdAt = now;
+      toAdd.push(rec);
+    }
+    if (toAdd.length) {
+      await deps.rendererExec(`(async()=>{for(const rec of ${JSON.stringify(toAdd)})await dbAdd('inventory',rec);try{await logAudit('inventory-import','Imported ' + ${toAdd.length} + ' inventory items (${skipped} skipped)${devTag(req)}');}catch(e){}})()`);
+    }
+    deps.notify({ source: 'api', kind: 'inventory' });
+    res.json({ success: true, added: toAdd.length, skipped });
+  }));
 
   // Item add/edit from phones. Duplicates rejected like the desktop
   // (name/sku/barcode); stock changes audit-logged with before → after.
@@ -660,15 +742,20 @@ function createLanApiRouter(deps) {
   }));
 
   router.get('/api/transactions', wrap(async (req, res) => {
-    const dump = await load('transactions');    const limit = Math.min(parseInt(req.query.limit) || 200, 500);
+    const dump = await load('transactions');
+    const limit = Math.min(parseInt(req.query.limit) || 200, 500);
+    const offset = Math.max(0, parseInt(req.query.offset) || 0);
     const list = (dump.transactions || [])
       .sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))
-      .slice(0, limit)
+      .slice(offset, offset + limit)
       .map(t => ({
         id: t.id, invoiceNo: t.invoiceNo, clientName: t.clientName, paymentMethod: t.paymentMethod,
         date: t.date, createdAt: t.createdAt, grandTotal: t.grandTotal, subtotal: t.subtotal,
         totalInterest: t.totalInterest, discount: t.discount, scDiscount: t.scDiscount,
-        status: t.status, items: (t.items || []).length
+        amountPaid: parseFloat(t.amountPaid) || 0, balanceAdded: !!t.balanceAdded,
+        vatExclusive: parseFloat(t.vatExclusive) || 0, vatAmount: parseFloat(t.vatAmount) || 0, vatRate: parseFloat(t.vatRate) || 0,
+        status: t.status, items: (t.items || []).length,
+        itemNames: (t.items || []).map(i => i.description || i.name || '').filter(Boolean).join(', ')
       }));
     res.json(list);
   }));
@@ -676,28 +763,32 @@ function createLanApiRouter(deps) {
   router.get('/api/stats', wrap(async (req, res) => {
     const dump = await load('transactions', 'expenses', 'payments', 'clients', 'inventory');
     const tStr = todayStr();
+    const mStr = tStr.slice(0, 7);
+    const inv = dump.inventory || [];
     const todayTx = (dump.transactions || []).filter(t => t.date === tStr && active(t));
+    const monthTx = (dump.transactions || []).filter(t => (t.date || '').startsWith(mStr) && active(t));
     const todaySales = todayTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
     const todayExpTotal = dayTotal(dump.expenses || [], e => e.date === tStr);
     const todayPayTotal = dayTotal(dump.payments || [], p => p.date === tStr);
+    const todayCogs = calcCogs(todayTx, inv);
     const totalUtang = (dump.clients || []).reduce((s, c) => s + (c.balance || 0), 0);
-    const lowStock = (dump.inventory || []).filter(i => (i.stock || 0) <= (i.lowStock ?? i.minStock ?? 5));
-    const monthSales = (dump.transactions || []).filter(t => (t.date || '').startsWith(tStr.slice(0, 7)) && active(t))
-      .reduce((s, t) => s + (t.grandTotal || 0), 0);
-    const monthPay = dayTotal(dump.payments || [], p => (p.date || '').startsWith(tStr.slice(0, 7)));
-    const monthExp = dayTotal(dump.expenses || [], e => (e.date || '').startsWith(tStr.slice(0, 7)));
+    const lowStock = inv.filter(i => (i.stock || 0) <= (i.lowStock ?? i.minStock ?? 5));
+    const monthSales = monthTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
+    const monthPay = dayTotal(dump.payments || [], p => (p.date || '').startsWith(mStr));
+    const monthExp = dayTotal(dump.expenses || [], e => (e.date || '').startsWith(mStr));
+    const monthCogs = calcCogs(monthTx, inv);
     const refundAbs = (t) => Math.abs(t.grandTotal || 0);
     const todayRefunds = (dump.transactions || []).filter(t => t.date === tStr && t.status === 'return').reduce((s, t) => s + refundAbs(t), 0);
-    const monthRefunds = (dump.transactions || []).filter(t => (t.date || '').startsWith(tStr.slice(0, 7)) && t.status === 'return').reduce((s, t) => s + refundAbs(t), 0);
+    const monthRefunds = (dump.transactions || []).filter(t => (t.date || '').startsWith(mStr) && t.status === 'return').reduce((s, t) => s + refundAbs(t), 0);
     res.json({
       clients: (dump.clients || []).length,
-      inventory: (dump.inventory || []).length,
+      inventory: inv.length,
       totalUtang, lowStockCount: lowStock.length,
-      todaySales, todayExpenses: todayExpTotal, todayCollected: todayPayTotal,
-      todayProfit: todaySales - todayExpTotal,
+      todaySales, todayExpenses: todayExpTotal, todayCogs, todayCollected: todayPayTotal,
+      todayProfit: r2(todaySales - todayCogs - todayExpTotal),
       todayRefunds, monthRefunds,
-      monthSales, monthCollected: monthPay, monthExpenses: monthExp,
-      monthProfit: monthSales - monthExp,
+      monthSales, monthCollected: monthPay, monthExpenses: monthExp, monthCogs,
+      monthProfit: r2(monthSales - monthCogs - monthExp),
       recent: (dump.transactions || [])
         .filter(t => active(t))
         .sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))
@@ -921,14 +1012,19 @@ function createLanApiRouter(deps) {
   }));
 
   router.get('/api/reports', wrap(async (req, res) => {
-    const dump = await load('transactions', 'expenses', 'payments');
+    const dump = await load('transactions', 'expenses', 'payments', 'inventory');
     const tStr = todayStr();
     const mStr = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : tStr.slice(0, 7);
-    const todaySales = (dump.transactions || []).filter(t => active(t) && t.date === tStr).reduce((s, t) => s + (t.grandTotal || 0), 0);
+    const inv = dump.inventory || [];
+    const todayTx = (dump.transactions || []).filter(t => active(t) && t.date === tStr);
+    const monthTx = (dump.transactions || []).filter(t => active(t) && (t.date || '').startsWith(mStr));
+    const todaySales = todayTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
     const todayExp = dayTotal(dump.expenses || [], e => e.date === tStr);
+    const todayCogs = calcCogs(todayTx, inv);
     const todayPay = dayTotal(dump.payments || [], p => p.date === tStr);
-    const monthSales = (dump.transactions || []).filter(t => active(t) && (t.date || '').startsWith(mStr)).reduce((s, t) => s + (t.grandTotal || 0), 0);
+    const monthSales = monthTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
     const monthExp = dayTotal(dump.expenses || [], e => (e.date || '').startsWith(mStr));
+    const monthCogs = calcCogs(monthTx, inv);
     const monthPay = dayTotal(dump.payments || [], p => (p.date || '').startsWith(mStr));
     const topItems = {};
     // Returns are refunds, not sales: including them would cancel the original
@@ -957,8 +1053,8 @@ function createLanApiRouter(deps) {
     }
     res.json({
       monthStr: mStr,
-      today: { sales: todaySales, expenses: todayExp, collected: todayPay, profit: todaySales - todayExp, refunds: todayRefunds },
-      month: { sales: monthSales, expenses: monthExp, collected: monthPay, profit: monthSales - monthExp, refunds: monthRefunds },
+      today: { sales: todaySales, expenses: todayExp, cogs: todayCogs, collected: todayPay, profit: r2(todaySales - todayCogs - todayExp), refunds: todayRefunds },
+      month: { sales: monthSales, expenses: monthExp, cogs: monthCogs, collected: monthPay, profit: r2(monthSales - monthCogs - monthExp), refunds: monthRefunds },
       topItems: Object.values(topItems).sort((a, b) => b.amount - a.amount).slice(0, 5),
       week
     });
@@ -1041,12 +1137,18 @@ function createLanApiRouter(deps) {
     const dump = await load('settings');
     const s = {};
     (dump.settings || []).forEach(x => { s[x.key] = x.value; });
-    res.json({ shopName: s.shopName || 'My Sari-Sari Store', shopContact: s.shopContact || '', shopAddress: s.shopAddress || '', currency: s.currency || '₱', receiptFooter: s.receiptFooter || '', pettyCashBalance: parseFloat(s.pettyCashBalance) || 0, vatRate: parseFloat(s.vatRate) || 0 });
+    res.json({
+      shopName: s.shopName || 'My Sari-Sari Store', shopContact: s.shopContact || '', shopAddress: s.shopAddress || '',
+      currency: s.currency || '₱', receiptFooter: s.receiptFooter || '', receiptHeaderText: s.receiptHeaderText || '',
+      cashierName: s.cashierName || s.currentCashier || '',
+      registeredForVat: s.registeredForVat === 'true',
+      pettyCashBalance: parseFloat(s.pettyCashBalance) || 0, vatRate: parseFloat(s.vatRate) || 0
+    });
   }));
 
   // Shop settings edit from owner phones: strict allowlist (never secrets,
   // balances, or tokens — those stay desktop-only).
-  const EDITABLE_SETTINGS = ['shopName', 'shopAddress', 'shopContact', 'receiptFooter', 'receiptHeaderText'];
+  const EDITABLE_SETTINGS = ['shopName', 'shopAddress', 'shopContact', 'receiptFooter', 'receiptHeaderText', 'cashierName'];
   router.put('/api/settings', wrap(async (req, res) => {
     const b = req.body || {};
     const key = String(b.key || '');
@@ -1157,19 +1259,18 @@ function createLanApiRouter(deps) {
     const notes = String((req.body && req.body.notes) || '').trim().slice(0, 300);
     const paymentMethod = String((req.body && req.body.paymentMethod) || '').trim().slice(0, 20);
     const safeDate = sanitize(date) || new Date().toISOString().split('T')[0];
-    await deps.rendererExec(`
-      (async () => {
-        const c = await dbGet('clients', ${cId});
-        const balBefore = c ? (c.balance || 0) : 0;
-        const pt = ${payType} || (${amt} >= balBefore ? 'Full' : 'Partial');
-        await dbAdd('payments', { clientId: ${cId}, amount: ${amt}, type: pt, date: ${JSON.stringify(safeDate)}, notes: ${JSON.stringify(notes)}, referenceNo: ${JSON.stringify(referenceNo)}, paymentMethod: ${JSON.stringify(paymentMethod)}, createdAt: new Date().toISOString() });
-        if (c) await dbPut('clients', { ...c, balance: balBefore - ${amt} });
-        try { await logAudit('payment', 'Mobile payment ' + (c ? c.name : 'client') + ' - ₱' + (Number(${amt})).toFixed(2) + ${JSON.stringify(devTag(req))}); } catch (e) {}
-        return { success: true };
-      })()
-    `);
+    const payOut = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async () => {
+      const c = await dbGet('clients', ${cId});
+      const balBefore = c ? (c.balance || 0) : 0;
+      const pt = ${payType} || (${amt} >= balBefore ? 'Full' : 'Partial');
+      const pid = await dbAdd('payments', { clientId: ${cId}, amount: ${amt}, type: pt, date: ${JSON.stringify(safeDate)}, notes: ${JSON.stringify(notes)}, referenceNo: ${JSON.stringify(referenceNo)}, paymentMethod: ${JSON.stringify(paymentMethod)}, createdAt: new Date().toISOString() });
+      const balAfter = c ? Math.round((balBefore - ${amt}) * 100) / 100 : 0;
+      if (c) await dbPut('clients', { ...c, balance: balAfter });
+      try { await logAudit('payment', 'Mobile payment ' + (c ? c.name : 'client') + ' - ₱' + (Number(${amt})).toFixed(2) + ${JSON.stringify(devTag(req))}); } catch (e) {}
+      return { success: true, paymentId: pid || null, date: ${JSON.stringify(safeDate)}, clientName: c ? c.name : 'Client', amount: ${amt}, type: pt, paymentMethod: ${JSON.stringify(paymentMethod)}, referenceNo: ${JSON.stringify(referenceNo)}, notes: ${JSON.stringify(notes)}, balanceBefore: balBefore, balanceAfter: balAfter };
+    })())`));
     bump({ source: 'api', kind: 'payment' });
-    res.json({ success: true });
+    res.json(payOut);
   }));
 
   router.post('/api/sales/settle-item', wrap(async (req, res) => {
@@ -1190,7 +1291,7 @@ function createLanApiRouter(deps) {
   // per-line interest math as POST /api/sales.
   router.put('/api/sales/:invoiceNo', wrap(async (req, res) => {
     const ref = String(req.params.invoiceNo || '');
-    const { clientId, items, paymentMethod, discount } = req.body || {};
+    const { clientId, items, paymentMethod, discount, scDiscount, amountPaid } = req.body || {};
     if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one item required' });
     if (items.length > 100) return res.status(400).json({ error: 'Too many items (max 100)' });
     for (const item of items) {
@@ -1199,16 +1300,36 @@ function createLanApiRouter(deps) {
       if (item.qty && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) return res.status(400).json({ error: 'Invalid item quantity' });
     }
     if (discount && !validateAmount(discount)) return res.status(400).json({ error: 'Invalid discount' });
+    if (scDiscount && !validateAmount(scDiscount)) return res.status(400).json({ error: 'Invalid SC/PWD discount' });
+    const hasExplicitPaid = amountPaid !== undefined && amountPaid !== null && amountPaid !== '';
+    if (hasExplicitPaid && !validateAmount(amountPaid)) return res.status(400).json({ error: 'Invalid paid amount' });
     if (paymentMethod && !['Cash','GCash','Maya','Bank Transfer','Credit (Utang)'].includes(paymentMethod)) return res.status(400).json({ error: 'Invalid payment method' });
     if (!deps.rendererReady()) return res.status(503).json({ error: 'Window not ready' });
-    const subtotal = Math.round(items.reduce((s, i) => s + ((i.qty||1) * (i.unitCost || 0)), 0) * 100) / 100;
-    const totalInterest = Math.round(items.reduce((s, i) => s + lineInterest((i.qty||1) * (i.unitCost || 0), i.intRate, i.date, todayStr()), 0) * 100) / 100;
-    const d = parseFloat(discount) || 0;
-    const grandTotal = Math.max(0, Math.round((subtotal + totalInterest - d) * 100) / 100);
+    const subtotal = r2(items.reduce((s, i) => s + ((i.qty||1) * (i.unitCost || 0)), 0));
+    const totalInterest = r2(items.reduce((s, i) => s + lineInterest((i.qty||1) * (i.unitCost || 0), i.intRate, i.date, todayStr()), 0));
+    const scDisc = r2(Math.min(subtotal, Math.max(0, parseFloat(scDiscount) || 0)));
+    const d = r2(Math.max(scDisc, parseFloat(discount) || 0));
+    const grandTotal = Math.max(0, r2(subtotal + totalInterest - d));
     const clientData = clientId ? JSON.parse(await deps.rendererExec(`JSON.stringify(await dbGet('clients', ${JSON.stringify(clientId)}))`)) : null;
     const clientName = clientData ? clientData.name : 'Walk-in';
     const payMethod = paymentMethod || 'Cash';
+    let paidNow = 0, addedToBalance = 0;
+    if (hasExplicitPaid) {
+      paidNow = r2(Math.min(grandTotal, Math.max(0, parseFloat(amountPaid) || 0)));
+      addedToBalance = clientId ? r2(Math.max(0, grandTotal - paidNow)) : 0;
+      if (!clientId && paidNow < grandTotal - 0.004) return res.status(400).json({ error: 'Select a client for unpaid credit balance' });
+    } else {
+      paidNow = payMethod === 'Cash' ? grandTotal : 0;
+      addedToBalance = (clientId && payMethod !== 'Cash') ? grandTotal : 0;
+    }
+    const newAdded = addedToBalance > 0;
+    const sArr = (await load('settings')).settings || [];
+    const regVat = sArr.find(x => x.key === 'registeredForVat')?.value === 'true';
+    const vatFrac = (regVat && scDisc === 0) ? normalizeVatRate(sArr.find(x => x.key === 'vatRate')?.value) : 0;
+    const vatExclusive = vatFrac > 0 ? r2(grandTotal / (1 + vatFrac)) : 0;
+    const vatAmount = vatFrac > 0 ? r2(grandTotal - vatExclusive) : 0;
     const cId = clientId ? JSON.stringify(clientId) : 'null';
+    const status = (grandTotal <= 0 || (hasExplicitPaid && addedToBalance === 0)) ? 'paid' : 'pending';
     const newItems = JSON.stringify(items.map(i => { const sub = (i.qty||1) * (i.unitCost || 0); return { ...i, amount: Math.round((sub + lineInterest(sub, i.intRate, i.date, todayStr())) * 100) / 100 }; }));
     const r = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async()=>{
       const list=await dbAll('transactions');
@@ -1216,15 +1337,14 @@ function createLanApiRouter(deps) {
       if(!t)return {ok:false,error:'not found'};
       if(t.status==='voided'||t.status==='return'||t.status==='interest')return {ok:false,error:'closed'};
       for(const it of (t.items||[])){if(it.invId){const i=await dbGet('inventory',it.invId);if(i){const q=(${itemQty.toString()})(it);i.stock=(i.stock||0)+q;const vn=it.variantName;if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)+q;}await dbPut('inventory',i);}}}
-      const oldAdded=!!(t.balanceAdded!==undefined?t.balanceAdded:(t.clientId&&t.paymentMethod!=='Cash'));
-      if(oldAdded&&t.clientId){const c=await dbGet('clients',t.clientId);if(c){c.balance=(c.balance||0)-(t.grandTotal||0);await dbPut('clients',c);}}
+      const oldDebt=(${txnDebtAdded.toString()})(t);
+      if(oldDebt&&t.clientId){const c=await dbGet('clients',t.clientId);if(c){c.balance=Math.round(((c.balance||0)-oldDebt)*100)/100;await dbPut('clients',c);}}
       const newItems=${newItems};
-      for(const it of newItems){if(it.invId){const i=await dbGet('inventory',it.invId);if(i){const q=(${itemQty.toString()})(it);i.stock=(i.stock||0)-q;const vn=it.variantName;if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)-q;}await dbPut('inventory',i);}}}
-      const newAdded=!!(${cId} && ${JSON.stringify(payMethod)}!=='Cash');
-      if(newAdded&&${cId}){const c=await dbGet('clients',${cId});if(c){const stale=!!(c.dueDate&&c.dueDate<${JSON.stringify(todayStr())}&&(c.balance||0)<=0);c.balance=(c.balance||0)+${grandTotal};if(stale)c.dueDate='';await dbPut('clients',c);}}
-      t.items=newItems;t.subtotal=${subtotal};t.totalInterest=${totalInterest};t.discount=${d};t.scDiscount=0;t.grandTotal=${grandTotal};
-      t.clientId=${cId};t.clientName=${JSON.stringify(clientName)};t.paymentMethod=${JSON.stringify(payMethod)};t.balanceAdded=newAdded;
-      t.status=${grandTotal}<=0?'paid':'pending';t.editedAt=new Date().toISOString();
+      for(const it of newItems){if(it.invId){const i=await dbGet('inventory',it.invId);if(i){const q=(${itemQty.toString()})(it);i.stock=(i.stock||0)-q;if(it.costPrice===undefined)it.costPrice=parseFloat(i.costPrice)||0;const vn=it.variantName;if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)-q;}await dbPut('inventory',i);}}}
+      if(${newAdded}&&${cId}){const c=await dbGet('clients',${cId});if(c){const stale=!!(c.dueDate&&c.dueDate<${JSON.stringify(todayStr())}&&(c.balance||0)<=0);c.balance=Math.round(((c.balance||0)+${addedToBalance})*100)/100;if(stale)c.dueDate='';await dbPut('clients',c);}}
+      t.items=newItems;t.subtotal=${subtotal};t.totalInterest=${totalInterest};t.discount=${d};t.scDiscount=${scDisc};t.grandTotal=${grandTotal};t.amountPaid=${paidNow};t.vatExclusive=${vatExclusive};t.vatAmount=${vatAmount};t.vatRate=${vatFrac};
+      t.clientId=${cId};t.clientName=${JSON.stringify(clientName)};t.paymentMethod=${JSON.stringify(payMethod)};t.balanceAdded=${newAdded};
+      t.status=${JSON.stringify(status)};t.editedAt=new Date().toISOString();
       await dbPut('transactions',t);
       return {ok:true,invoiceNo:t.invoiceNo};
     })())`));
@@ -1240,7 +1360,7 @@ function createLanApiRouter(deps) {
       return res.json({ success: true, queued: true, queueLength: _offlineQueue.length });
     }
     if (!deps.rendererReady()) return res.status(503).json({ error: 'Window not ready' });
-    const { clientId, items, paymentMethod, discount } = req.body;
+    const { clientId, items, paymentMethod, discount, scDiscount, useRedeemed, amountPaid } = req.body;
     if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one item required' });
     if (items.length > 100) return res.status(400).json({ error: 'Too many items (max 100)' });
     for (const item of items) {
@@ -1249,40 +1369,77 @@ function createLanApiRouter(deps) {
       if (item.qty && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) return res.status(400).json({ error: 'Invalid item quantity' });
     }
     if (discount && !validateAmount(discount)) return res.status(400).json({ error: 'Invalid discount' });
+    if (scDiscount && !validateAmount(scDiscount)) return res.status(400).json({ error: 'Invalid SC/PWD discount' });
+    const hasExplicitPaid = amountPaid !== undefined && amountPaid !== null && amountPaid !== '';
+    if (hasExplicitPaid && !validateAmount(amountPaid)) return res.status(400).json({ error: 'Invalid paid amount' });
     if (paymentMethod && !['Cash','GCash','Maya','Bank Transfer','Credit (Utang)'].includes(paymentMethod)) return res.status(400).json({ error: 'Invalid payment method' });
     const result = await enqueueInvoiceJob(async () => {
-      const invNos = JSON.parse(await deps.rendererExec(`JSON.stringify(state.transactions.filter(t=>t.invoiceNo?.startsWith('INV-')).map(t=>parseInt(t.invoiceNo.replace('INV-',''))||0))`));
-      const nextNo = invNos.length > 0 ? Math.max(...invNos) + 1 : 1;
-      const invoiceNo = 'INV-' + String(nextNo).padStart(5,'0');
-      const subtotal = Math.round(items.reduce((s, i) => s + ((i.qty||1) * (i.unitCost || 0)), 0) * 100) / 100;
-      const totalInterest = Math.round(items.reduce((s, i) => s + lineInterest((i.qty||1) * (i.unitCost || 0), i.intRate, i.date, todayStr()), 0) * 100) / 100;
-      const d = parseFloat(discount) || 0;
-      const grandTotal = Math.max(0, Math.round((subtotal + totalInterest - d) * 100) / 100);
+      const subtotal = r2(items.reduce((s, i) => s + ((i.qty||1) * (i.unitCost || 0)), 0));
+      const totalInterest = r2(items.reduce((s, i) => s + lineInterest((i.qty||1) * (i.unitCost || 0), i.intRate, i.date, todayStr()), 0));
+      const scDisc = r2(Math.min(subtotal, Math.max(0, parseFloat(scDiscount) || 0)));
+      const baseDisc = r2(Math.max(scDisc, parseFloat(discount) || 0));
       const clientData = clientId ? JSON.parse(await deps.rendererExec(`JSON.stringify(await dbGet('clients', ${JSON.stringify(clientId)}))`)) : null;
       const clientName = clientData ? clientData.name : 'Walk-in';
       const payMethod = paymentMethod || 'Cash';
-      // Resolve (or auto-create) inventory ids BEFORE serializing the sale: the
-      // saved line must carry invId so returns and voids can restock it later.
-      for (const item of items) {
-        if (item.invId || !item.description) continue;
-        item.invId = await deps.rendererExec(`(async()=>{
-          const desc = ${JSON.stringify(String(item.description).trim())};
-          const qty = ${Math.max(1, parseInt(item.qty) || 1)};
-          const unitCost = ${item.unitCost || 0};
-          if (!desc) return null;
-          const all = await dbAll('inventory');
-          const f = all.find(i => String(i.name || '').trim().toLowerCase() === desc.toLowerCase());
-          if (f) return f.id;
-          const n = { name: desc, description: '', sku: '', category: '', stock: qty, minStock: 5, lowStock: 5, costPrice: 0, sellPrice: unitCost, price: unitCost, image: null, variants: [], createdAt: new Date().toISOString() };
-          const id = await dbAdd('inventory', n);
-          try { await logAudit('inventory', 'Auto-created from sale: ' + desc + ${JSON.stringify(devTag(req))}); } catch (e) {}
-          return id;
-        })()`);
+      let redeemedUsed = 0;
+      if (useRedeemed && clientData && (parseFloat(clientData.redeemedDiscount) || 0) > 0) {
+        redeemedUsed = r2(Math.min(Math.max(0, subtotal + totalInterest - baseDisc), parseFloat(clientData.redeemedDiscount) || 0));
       }
-      const txnData = JSON.stringify({ invoiceNo, clientId: clientId || null, clientName, date: todayStr(), createdAt: new Date().toISOString(), items: items.map(i => { const sub = (i.qty||1) * (i.unitCost || 0); return { ...i, amount: Math.round((sub + lineInterest(sub, i.intRate, i.date, todayStr())) * 100) / 100 }; }), subtotal, totalInterest, discount: d, scDiscount: 0, grandTotal, paymentMethod: payMethod, status: grandTotal <= 0 ? 'paid' : 'pending', balanceAdded: !!(clientId && payMethod !== 'Cash') });
+      const totalDisc = r2(baseDisc + redeemedUsed);
+      const grandTotal = Math.max(0, r2(subtotal + totalInterest - totalDisc));
+      let paidNow = 0, addedToBalance = 0;
+      if (hasExplicitPaid) {
+        paidNow = r2(Math.min(grandTotal, Math.max(0, parseFloat(amountPaid) || 0)));
+        addedToBalance = clientId ? r2(Math.max(0, grandTotal - paidNow)) : 0;
+        if (!clientId && paidNow < grandTotal - 0.004) throw Object.assign(new Error('Select a client for unpaid credit balance'), { status: 400 });
+      } else {
+        paidNow = payMethod === 'Cash' ? grandTotal : 0;
+        addedToBalance = (clientId && payMethod !== 'Cash') ? grandTotal : 0;
+      }
+      const balanceAdded = addedToBalance > 0;
+      if (balanceAdded && clientData && Number(clientData.creditLimit) > 0) {
+        const nextBal = r2((clientData.balance || 0) + addedToBalance);
+        if (nextBal > Number(clientData.creditLimit) + 0.004) {
+          throw Object.assign(new Error('Credit limit exceeded (limit ₱' + Number(clientData.creditLimit).toFixed(2) + ', would be ₱' + nextBal.toFixed(2) + ')'), { status: 400 });
+        }
+      }
+      const invNos = JSON.parse(await deps.rendererExec(`JSON.stringify(state.transactions.filter(t=>t.invoiceNo?.startsWith('INV-')).map(t=>parseInt(t.invoiceNo.replace('INV-',''))||0))`));
+      const nextNo = invNos.length > 0 ? Math.max(...invNos) + 1 : 1;
+      const invoiceNo = 'INV-' + String(nextNo).padStart(5,'0');
+      const sArr = (await load('settings')).settings || [];
+      const regVat = sArr.find(x => x.key === 'registeredForVat')?.value === 'true';
+      const vatFrac = (regVat && scDisc === 0) ? normalizeVatRate(sArr.find(x => x.key === 'vatRate')?.value) : 0;
+      const vatExclusive = vatFrac > 0 ? r2(grandTotal / (1 + vatFrac)) : 0;
+      const vatAmount = vatFrac > 0 ? r2(grandTotal - vatExclusive) : 0;
+      // Resolve (or auto-create) inventory ids + costPrice BEFORE serializing the sale.
+      for (const item of items) {
+        if (!item.invId && item.description) {
+          item.invId = await deps.rendererExec(`(async()=>{
+            const desc = ${JSON.stringify(String(item.description).trim())};
+            const qty = ${Math.max(1, parseInt(item.qty) || 1)};
+            const unitCost = ${item.unitCost || 0};
+            if (!desc) return null;
+            const all = await dbAll('inventory');
+            const f = all.find(i => String(i.name || '').trim().toLowerCase() === desc.toLowerCase());
+            if (f) return f.id;
+            const n = { name: desc, description: '', sku: '', category: '', stock: qty, minStock: 5, lowStock: 5, costPrice: 0, sellPrice: unitCost, price: unitCost, image: null, variants: [], createdAt: new Date().toISOString() };
+            const id = await dbAdd('inventory', n);
+            try { await logAudit('inventory', 'Auto-created from sale: ' + desc + ${JSON.stringify(devTag(req))}); } catch (e) {}
+            return id;
+          })()`);
+        }
+        if (item.costPrice === undefined && item.invId) {
+          try {
+            const invRow = JSON.parse(await deps.rendererExec(`JSON.stringify(await dbGet('inventory', ${JSON.stringify(item.invId)}))`));
+            item.costPrice = r2((invRow && parseFloat(invRow.costPrice)) || 0);
+          } catch (e) { item.costPrice = 0; }
+        }
+      }
+      const status = (grandTotal <= 0 || (hasExplicitPaid && addedToBalance === 0)) ? 'paid' : 'pending';
+      const txnData = JSON.stringify({ invoiceNo, clientId: clientId || null, clientName, date: todayStr(), createdAt: new Date().toISOString(), items: items.map(i => { const sub = (i.qty||1) * (i.unitCost || 0); return { ...i, amount: Math.round((sub + lineInterest(sub, i.intRate, i.date, todayStr())) * 100) / 100 }; }), subtotal, totalInterest, discount: totalDisc, scDiscount: scDisc, grandTotal, amountPaid: paidNow, paymentMethod: payMethod, status, balanceAdded, vatExclusive, vatAmount, vatRate: vatFrac });
       const txnId = JSON.parse(await deps.rendererExec(`JSON.stringify(await dbAdd('transactions', ${txnData}))`));
       const stockUndo = [];
-      let balanceUndo = false;
+      let balanceUndo = 0;
       let dueUndo = null;
       try {
         await deps.rendererExec(`(async()=>{try{await logAudit('sale','Mobile sale ${invoiceNo} - ₱${grandTotal.toFixed(2)}${devTag(req)}');}catch(e){}})()`);
@@ -1293,29 +1450,27 @@ function createLanApiRouter(deps) {
           stockUndo.push({ invId, qty: parseInt(item.qty) || 1, variantName: item.variantName || null });
         }
       }
-      if (clientId && payMethod !== 'Cash') {
-        const dueRes = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(!c)return {cleared:false,oldDue:''};const oldDue=c.dueDate||'';const stale=!!(oldDue&&oldDue<${JSON.stringify(todayStr())}&&(c.balance||0)<=0);c.balance=(c.balance||0)+${grandTotal};if(stale)c.dueDate='';await dbPut('clients',c);return {cleared:stale,oldDue};})())`));
+      if (clientId && balanceAdded) {
+        const dueRes = JSON.parse(await deps.rendererExec(`JSON.stringify(await (async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(!c)return {cleared:false,oldDue:''};const oldDue=c.dueDate||'';const stale=!!(oldDue&&oldDue<${JSON.stringify(todayStr())}&&(c.balance||0)<=0);c.balance=Math.round(((c.balance||0)+${addedToBalance})*100)/100;if(stale)c.dueDate='';await dbPut('clients',c);return {cleared:stale,oldDue};})())`));
         dueUndo = dueRes && dueRes.cleared ? dueRes.oldDue : null;
-        balanceUndo = true;
+        balanceUndo = addedToBalance;
       }
-      // Loyalty earn mirrors the desktop: floor(grandTotal × pointsPerPeso)
-      // setting (default 1) plus lifetime spend tracking.
+      // Loyalty earn + redeemed discount consumption (kept separate from the
+      // balance dbPut so mid-sale fault recovery stays atomic and testable).
       if (clientId) {
-        const ppp = parseFloat(((await load('settings')).settings || []).find(s => s.key === 'pointsPerPeso')?.value) || 1;
+        const ppp = parseFloat(sArr.find(s => s.key === 'pointsPerPeso')?.value) || 1;
         const earned = Math.floor((Number(grandTotal) || 0) * ppp);
-        if (earned > 0) await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(c){c.loyaltyPoints=(c.loyaltyPoints||0)+${earned};c.totalSpent=(c.totalSpent||0)+${grandTotal};await dbPut('clients',c);}})()`);
+        if (earned > 0 || redeemedUsed > 0) await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(c){c.loyaltyPoints=(c.loyaltyPoints||0)+${Math.max(0, earned)};c.totalSpent=(c.totalSpent||0)+${grandTotal};if(${redeemedUsed}>0)c.redeemedDiscount=Math.max(0,Math.round(((c.redeemedDiscount||0)-${redeemedUsed})*100)/100);await dbPut('clients',c);}})()`);
       }
       } catch (err) {
-        // A part-applied sale must not survive: undo stock and balance moves, then
-        // drop the transaction row (the desktop does the same on its sale path).
         for (const u of stockUndo) {
           try {
             await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(u.invId)});if(i){i.stock=(i.stock||0)+${u.qty};const vn=${JSON.stringify(u.variantName)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)+${u.qty};}await dbPut('inventory',i);}})()`);
           } catch (e) {}
         }
-        if (balanceUndo) {
+        if (balanceUndo > 0) {
           const dueRestore = dueUndo !== null ? `c.dueDate=${JSON.stringify(dueUndo)};` : '';
-          try { await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(c){c.balance=(c.balance||0)-${grandTotal};${dueRestore}await dbPut('clients',c);}})()`); } catch (e) {}
+          try { await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(c){c.balance=Math.round(((c.balance||0)-${balanceUndo})*100)/100;${dueRestore}await dbPut('clients',c);}})()`); } catch (e) {}
         }
         if (txnId !== null) {
           try { await deps.rendererExec(`dbDel('transactions', ${JSON.stringify(txnId)})`); } catch (e) {}
@@ -1323,7 +1478,7 @@ function createLanApiRouter(deps) {
         throw err;
       }
       bump({ source: 'api', kind: 'sale' });
-      return { success: true, invoiceNo };
+      return { success: true, invoiceNo, grandTotal, scDiscount: scDisc, discount: totalDisc, redeemedUsed, vatExclusive, vatAmount, vatRate: vatFrac, amountPaid: paidNow, balanceAdded, addedToBalance };
     });
     res.json(result);
   }));
@@ -1400,31 +1555,40 @@ function createLanApiRouter(deps) {
           const safeDate = sanitize(date) || new Date().toISOString().split('T')[0];
           await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});const balBefore=c?(c.balance||0):0;const pt=${JSON.stringify(type)}||(amtNum>=balBefore?'Full':'Partial');await dbAdd('payments',{clientId:${JSON.stringify(clientId)},amount:${amtNum},type:pt,date:${JSON.stringify(safeDate)},notes:'',createdAt:new Date().toISOString()});if(c)await dbPut('clients',{...c,balance:balBefore-${amtNum}});})()`);
         } else if (item.type === 'sale') {
-          const { clientId, items, paymentMethod, discount } = item.body;
+          const { clientId, items, paymentMethod, discount, scDiscount, amountPaid, useRedeemed } = item.body;
           if (!items || !Array.isArray(items) || items.length === 0) { errors.push({ type: 'sale', error: 'No items' }); continue; }
           const invNos = JSON.parse(await deps.rendererExec(`JSON.stringify(state.transactions.filter(t=>t.invoiceNo?.startsWith('INV-')).map(t=>parseInt(t.invoiceNo.replace('INV-',''))||0))`));
           const nextNo = invNos.length > 0 ? Math.max(...invNos) + 1 : 1;
           const invoiceNo = 'INV-' + String(nextNo).padStart(5,'0');
-          const subtotal = Math.round(items.reduce((s, i) => s + ((i.qty||1) * (i.unitCost || 0)), 0) * 100) / 100;
-          const totalInterest = Math.round(items.reduce((s, i) => s + lineInterest((i.qty||1) * (i.unitCost || 0), i.intRate, i.date, todayStr()), 0) * 100) / 100;
-          const d = parseFloat(discount) || 0;
-          const grandTotal = Math.max(0, Math.round((subtotal + totalInterest - d) * 100) / 100);
+          const subtotal = r2(items.reduce((s, i) => s + ((i.qty||1) * (i.unitCost || 0)), 0));
+          const totalInterest = r2(items.reduce((s, i) => s + lineInterest((i.qty||1) * (i.unitCost || 0), i.intRate, i.date, todayStr()), 0));
+          const scDisc = r2(Math.min(subtotal, Math.max(0, parseFloat(scDiscount) || 0)));
+          const baseDisc = r2(Math.max(scDisc, parseFloat(discount) || 0));
           const clientData = clientId ? JSON.parse(await deps.rendererExec(`JSON.stringify(await dbGet('clients', ${JSON.stringify(clientId)}))`)) : null;
           const clientName = clientData ? clientData.name : 'Walk-in';
           const payMethod = paymentMethod || 'Cash';
-          // Resolve inventory ids before saving the line (see POST /api/sales):
-          // returns/voids need invId on the stored item to restock it.
-          for (const item of items) {
-            if (item.invId || !item.description) continue;
-            item.invId = await deps.rendererExec(`(async()=>{const desc=${JSON.stringify(String(item.description).trim())};const qty=${Math.max(1,parseInt(item.qty)||1)};const unitCost=${item.unitCost||0};if(!desc)return null;const all=await dbAll('inventory');const f=all.find(i=>String(i.name||'').trim().toLowerCase()===desc.toLowerCase());if(f)return f.id;const n={name:desc,description:'',sku:'',category:'',stock:qty,minStock:5,lowStock:5,costPrice:0,sellPrice:unitCost,price:unitCost,image:null,variants:[],createdAt:new Date().toISOString()};const id=await dbAdd('inventory',n);return id;})()`);
+          let redeemedUsed = 0;
+          if (useRedeemed && clientData && (parseFloat(clientData.redeemedDiscount) || 0) > 0) {
+            redeemedUsed = r2(Math.min(Math.max(0, subtotal + totalInterest - baseDisc), parseFloat(clientData.redeemedDiscount) || 0));
           }
-          const txnData = JSON.stringify({ invoiceNo, clientId: clientId || null, clientName, date: todayStr(), createdAt: new Date().toISOString(), items: items.map(i => { const sub = (i.qty||1) * (i.unitCost || 0); return { ...i, amount: Math.round((sub + lineInterest(sub, i.intRate, i.date, todayStr())) * 100) / 100 }; }), subtotal, totalInterest, discount: d, scDiscount: 0, grandTotal, paymentMethod: payMethod, status: grandTotal <= 0 ? 'paid' : 'pending', balanceAdded: !!(clientId && payMethod !== 'Cash') });
+          const d = r2(baseDisc + redeemedUsed);
+          const grandTotal = Math.max(0, r2(subtotal + totalInterest - d));
+          const hasExplicitPaid = amountPaid !== undefined && amountPaid !== null && amountPaid !== '';
+          const paidNow = hasExplicitPaid ? r2(Math.min(grandTotal, Math.max(0, parseFloat(amountPaid) || 0))) : (payMethod === 'Cash' ? grandTotal : 0);
+          const addedToBalance = hasExplicitPaid ? (clientId ? r2(Math.max(0, grandTotal - paidNow)) : 0) : ((clientId && payMethod !== 'Cash') ? grandTotal : 0);
+          const balanceAdded = addedToBalance > 0;
+          for (const it of items) {
+            if (it.invId || !it.description) continue;
+            it.invId = await deps.rendererExec(`(async()=>{const desc=${JSON.stringify(String(it.description).trim())};const qty=${Math.max(1,parseInt(it.qty)||1)};const unitCost=${it.unitCost||0};if(!desc)return null;const all=await dbAll('inventory');const f=all.find(i=>String(i.name||'').trim().toLowerCase()===desc.toLowerCase());if(f)return f.id;const n={name:desc,description:'',sku:'',category:'',stock:qty,minStock:5,lowStock:5,costPrice:0,sellPrice:unitCost,price:unitCost,image:null,variants:[],createdAt:new Date().toISOString()};const id=await dbAdd('inventory',n);return id;})()`);
+          }
+          const status = (grandTotal <= 0 || (hasExplicitPaid && addedToBalance === 0)) ? 'paid' : 'pending';
+          const txnData = JSON.stringify({ invoiceNo, clientId: clientId || null, clientName, date: todayStr(), createdAt: new Date().toISOString(), items: items.map(i => { const sub = (i.qty||1) * (i.unitCost || 0); return { ...i, amount: Math.round((sub + lineInterest(sub, i.intRate, i.date, todayStr())) * 100) / 100 }; }), subtotal, totalInterest, discount: d, scDiscount: scDisc, grandTotal, amountPaid: paidNow, paymentMethod: payMethod, status, balanceAdded });
           await deps.rendererExec(`dbAdd('transactions', ${txnData})`);
-          for (const item of items) {
-            const invId = item.invId;
-            if (invId) await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(invId)});if(i){i.stock=(i.stock||0)-${parseInt(item.qty)||1};const vn=${JSON.stringify(item.variantName||null)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)-${parseInt(item.qty)||1};}await dbPut('inventory',i);}})()`);
+          for (const it of items) {
+            const invId = it.invId;
+            if (invId) await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(invId)});if(i){i.stock=(i.stock||0)-${parseInt(it.qty)||1};const vn=${JSON.stringify(it.variantName||null)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)-${parseInt(it.qty)||1};}await dbPut('inventory',i);}})()`);
           }
-          if (clientId) await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(c && ${JSON.stringify(payMethod)} !== 'Cash'){c.balance=(c.balance||0)+${grandTotal};await dbPut('clients',c);}})()`);
+          if (clientId && (balanceAdded || redeemedUsed > 0)) await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(clientId)});if(c){if(${balanceAdded})c.balance=Math.round(((c.balance||0)+${addedToBalance})*100)/100;if(${redeemedUsed}>0)c.redeemedDiscount=Math.max(0,Math.round(((c.redeemedDiscount||0)-${redeemedUsed})*100)/100);await dbPut('clients',c);}})()`);
         }
         processed++;
       } catch (e) { errors.push({ type: item.type, error: e.message }); }
@@ -1480,9 +1644,12 @@ function createLanApiRouter(deps) {
         // also set `qty`. Accept either so a reprint never prints qty 1.
         const rawQty = (item.qty != null && item.qty !== '') ? item.qty : item.name;
         const qt = parseFloat(rawQty) || 1;
-        const sub = qt * (item.unitCost || item.price || 0);
-        lines.push({ text: (item.description || 'Item') });
-        lines.push({ text: '  ' + qt + ' x ' + peso(item.unitCost || item.price) + '      ' + peso(sub) });
+        const p = item.unitCost || item.price || 0;
+        const sub = Number(item.amount) || (qt * p);
+        const label = (item.description || 'Item') + (item.variantName ? ' (' + item.variantName + ')' : '');
+        lines.push({ text: label });
+        const intTxt = Number(item.intRate) > 0 ? ' +' + item.intRate + '%' : '';
+        lines.push({ text: '  ' + qt + ' x ' + peso(p) + intTxt + '   ' + peso(sub) });
       });
       lines.push({ t: 'divider' });
       lines.push({ text: 'Subtotal:             ' + peso(t.subtotal) });
@@ -1496,8 +1663,14 @@ function createLanApiRouter(deps) {
         lines.push({ text: 'VAT (' + ((Number(t.vatRate) || 0) * 100).toFixed(0) + '%):          ' + peso(t.vatAmount) });
       }
       lines.push({ bold: true, text: 'TOTAL:                ' + peso(t.grandTotal) });
+      const paidAmt = parseFloat(t.amountPaid) || 0;
+      if (t.balanceAdded && paidAmt > 0) {
+        lines.push({ text: 'Paid now:             ' + peso(paidAmt) });
+        lines.push({ text: 'Added to Bal:         ' + peso(Math.max(0, (t.grandTotal || 0) - paidAmt)) });
+      }
       lines.push({ t: 'divider' });
       lines.push({ text: 'Payment: ' + (t.paymentMethod || 'Cash') });
+      if (s.cashierName) lines.push({ text: 'Served by: ' + s.cashierName });
       lines.push({ t: 'spacer' });
       lines.push({ t: 'center', text: s.receiptFooter || 'Thank you for your patronage!' });
       lines.push({ t: 'spacer' });
@@ -1518,7 +1691,10 @@ function createLanApiRouter(deps) {
       id: t.id, invoiceNo: t.invoiceNo, clientId: t.clientId || null, clientName: t.clientName,
       paymentMethod: t.paymentMethod, date: t.date, createdAt: t.createdAt,
       grandTotal: t.grandTotal, subtotal: t.subtotal, totalInterest: t.totalInterest,
-      discount: t.discount, scDiscount: t.scDiscount, status: t.status, items: t.items || []
+      discount: t.discount, scDiscount: t.scDiscount,
+      amountPaid: parseFloat(t.amountPaid) || 0, balanceAdded: !!t.balanceAdded,
+      vatExclusive: parseFloat(t.vatExclusive) || 0, vatAmount: parseFloat(t.vatAmount) || 0, vatRate: parseFloat(t.vatRate) || 0,
+      status: t.status, items: t.items || []
     });
   }));
 
@@ -1537,13 +1713,15 @@ function createLanApiRouter(deps) {
       if(!t)return {ok:false,error:'not found'};
       if(t.status==='voided'||t.status==='return'||t.status==='interest')return {ok:false,error:'closed'};
       const pm=${JSON.stringify(pm)};
-      const oldAdded=!!(t.balanceAdded!==undefined?t.balanceAdded:(t.clientId&&t.paymentMethod!=='Cash'));
+      const oldDebt=(${txnDebtAdded.toString()})(t);
       const newAdded=!!(t.clientId&&pm!=='Cash');
-      if(oldAdded!==newAdded&&t.clientId){
+      const newPaid=newAdded?0:(t.grandTotal||0);
+      const newDebt=newAdded?(t.grandTotal||0):0;
+      if(oldDebt!==newDebt&&t.clientId){
         const c=await dbGet('clients',t.clientId);
-        if(c){const delta=newAdded?(t.grandTotal||0):-(t.grandTotal||0);const stale=!!(newAdded&&c.dueDate&&c.dueDate<${JSON.stringify(todayStr())}&&(c.balance||0)<=0);c.balance=(c.balance||0)+delta;if(stale)c.dueDate='';await dbPut('clients',c);}
+        if(c){const delta=Math.round((newDebt-oldDebt)*100)/100;const stale=!!(newDebt>oldDebt&&c.dueDate&&c.dueDate<${JSON.stringify(todayStr())}&&(c.balance||0)<=0);c.balance=Math.round(((c.balance||0)+delta)*100)/100;if(stale)c.dueDate='';await dbPut('clients',c);}
       }
-      t.paymentMethod=pm;t.balanceAdded=newAdded;t.editedAt=new Date().toISOString();
+      t.paymentMethod=pm;t.balanceAdded=newAdded;t.amountPaid=newPaid;t.editedAt=new Date().toISOString();
       await dbPut('transactions',t);
       return {ok:true,invoiceNo:t.invoiceNo};
     })())`));
@@ -1579,7 +1757,8 @@ function createLanApiRouter(deps) {
           }
         }
       }
-      if(t.balanceAdded&&t.clientId){const c=await dbGet('clients',t.clientId);if(c){c.balance=(c.balance||0)-(t.grandTotal||0);await dbPut('clients',c);}}
+      const debtRev=(${txnDebtAdded.toString()})(t);
+      if(debtRev&&t.clientId){const c=await dbGet('clients',t.clientId);if(c){c.balance=Math.round(((c.balance||0)-debtRev)*100)/100;await dbPut('clients',c);}}
       t.status='voided';t.voidedAt=new Date().toISOString();
       await dbPut('transactions',t);return {ok:true,invoiceNo:t.invoiceNo};
     })())`));

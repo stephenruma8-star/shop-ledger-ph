@@ -137,7 +137,8 @@ async function openClientDetail(id) {
       </div>
       <div class="text-right shrink-0">
         <div class="font-bold num ${(c.balance || 0) <= 0 ? 'text-green-400' : 'text-orange-400'}">${pesoBal(c.balance)}</div>
-        <div class="text-[11px] text-amber-400">${icon('star', 11)} ${c.loyaltyPoints || 0}</div>
+        ${Number(c.creditLimit) > 0 ? `<div class="text-[10px] text-gray-400 num">Limit: ${peso(c.creditLimit)}</div>` : ''}
+        <div class="text-[11px] text-amber-400">${icon('star', 11)} ${c.loyaltyPoints || 0}${(Number(c.redeemedDiscount) || 0) > 0 ? ' · ' + peso(c.redeemedDiscount) + ' credit' : ''}</div>
       </div>
       <button onclick="closeQuick()" aria-label="Close" class="w-9 h-9 rounded-xl btn-ghost flex items-center justify-center text-gray-400 shrink-0"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
@@ -202,11 +203,17 @@ function renderClientForm(id) {
               <div class="flex gap-1.5"><input id="cf-due" ${dateTypedAttrs()} value="${escAttr(c?.dueDate || '')}" class="inp flex-1" />${datePickBtn('cf-due')}</div>
             </div>
           </div>
-          <div>
-            <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${id ? T('cli.balance') : T('cli.open_bal')}</label>
-            <input id="cf-balance" type="number" step="0.01" inputmode="decimal" value="${escAttr(String(id ? (c?.balance || 0) : 0))}" class="inp" />
-            <p class="text-[11px] text-gray-600 mt-1">${id ? T('cli.balance_hint') : T('cli.open_bal_hint')}</p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${id ? T('cli.balance') : T('cli.open_bal')}</label>
+              <input id="cf-balance" type="number" step="0.01" inputmode="decimal" value="${escAttr(String(id ? (c?.balance || 0) : 0))}" class="inp" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Credit limit (0 = unlimited)</label>
+              <input id="cf-limit" type="number" step="0.01" min="0" value="${escAttr(String(c?.creditLimit || 0))}" ${phoneRole() === 'cashier' ? 'disabled' : ''} class="inp" />
+            </div>
           </div>
+          <p class="text-[11px] text-gray-600 -mt-2">${id ? T('cli.balance_hint') : T('cli.open_bal_hint')}</p>
           <div>
             <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${T('cli.address')}</label>
             <input id="cf-address" type="text" maxlength="200" value="${escAttr(c?.address || '')}" class="inp" />
@@ -243,6 +250,9 @@ async function submitClientForm(id, andSale) {
   const balance = parseFloat(balEl && balEl.value);
   // Negative balances are valid credits; never clamp them to zero on edit.
   body.balance = isFinite(balance) ? balance : 0;
+  const limEl = document.getElementById('cf-limit');
+  const limit = parseFloat(limEl && limEl.value);
+  if (phoneRole() !== 'cashier') body.creditLimit = isFinite(limit) && limit > 0 ? limit : 0;
   const scEl = document.getElementById('cf-sc');
   const pwdEl = document.getElementById('cf-pwd');
   body.isSC = !!(scEl && scEl.checked);

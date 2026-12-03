@@ -33,6 +33,39 @@
     ]
   },
   {
+    "id": "mobile-4.8.62",
+    "app": "mobile",
+    "version": "4.8.62",
+    "date": "2026-12-03",
+    "title": {
+      "en": "Bluetooth printing, split payments, and stronger phone safety",
+      "fil": "Bluetooth printing, split payment, at mas matibay na seguridad sa phone"
+    },
+    "changes": [
+      {
+        "type": "new",
+        "text": {
+          "en": "Bluetooth thermal printing and 32-column receipts join Wi-Fi printing, with immediate receipts after customer payments.",
+          "fil": "May Bluetooth thermal printing at 32-column receipts na bukod sa Wi-Fi printing, at may agad na resibo pagkabayad ng kliyente."
+        }
+      },
+      {
+        "type": "new",
+        "text": {
+          "en": "Split cash + utang payments, client credit limits, optional cashier PIN gating, CSV inventory import, and unlimited item variants with own prices and barcodes.",
+          "fil": "May hati na bayad (cash + utang), credit limit sa kliyente, opsyonal na cashier PIN, CSV import ng paninda, at kahit ilang variants na may sariling presyo at barcode."
+        }
+      },
+      {
+        "type": "improved",
+        "text": {
+          "en": "Phone security and accounting upgrades: Android Keystore DB protection with safe recovery, salted PIN lockout, Sync Queue viewer, COGS net profit, and saved SC/PWD & VAT breakdowns.",
+          "fil": "Mas ligtas na app at mas eksaktong kwenta: Android Keystore protection, salted PIN lockout, Sync Queue viewer, net profit na may COGS, at naka-save na SC/PWD at VAT."
+        }
+      }
+    ]
+  },
+  {
     "id": "mobile-4.8.61",
     "app": "mobile",
     "version": "4.8.61",

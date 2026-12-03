@@ -404,6 +404,12 @@ const LANG_STRINGS = {
     'scan.need_https': 'Camera needs an https address — use Catalog search, or open the Anywhere (Tailscale) link',
     'scan.blocked': 'Camera blocked — allow camera access or use Catalog search',
     'scan.no_formats': 'Barcode formats unsupported here — use Catalog search',
+    'ban.view': 'View',
+    'common.cancel': 'Cancel',
+    'sync.queue_title': 'Pending Sync Queue',
+    'set.cashier_name': 'Cashier / Served by name',
+    'set.printer_mode': 'Thermal printer mode',
+    'set.scan_bt': 'Pick paired Bluetooth printer'
 
   },
   fil: {
@@ -809,6 +815,12 @@ const LANG_STRINGS = {
     'scan.need_https': 'Kailangan ng https address para sa camera — gamitin ang Catalog search, o buksan ang Anywhere (Tailscale) link',
     'scan.blocked': 'Naka-block ang camera — payagan ang camera o gamitin ang Catalog search',
     'scan.no_formats': 'Hindi suportado ang barcode formats dito — gamitin ang Catalog search',
+    'ban.view': 'Tingnan',
+    'common.cancel': 'Kanselahin',
+    'sync.queue_title': 'Nakahilerang I-sync',
+    'set.cashier_name': 'Pangalan ng cashier / nagsilbi',
+    'set.printer_mode': 'Paraan ng thermal printer',
+    'set.scan_bt': 'Pumili ng paired Bluetooth printer'
 
   }
 };

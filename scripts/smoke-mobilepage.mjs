@@ -484,14 +484,14 @@ try {
   ok(setHtml.includes("What's New") && setHtml.includes("See what's new"), "settings shows the What's New card");
 
   // ---- What's New sheet (shared release notes) ----
-  ok(gget(`whatsNewLatest().version`) === '4.8.61', "What's New latest mobile release is 4.8.61");
+  ok(gget(`whatsNewLatest().version`) === '4.8.62', "What's New latest mobile release is 4.8.62");
   ok(gget(`whatsNewEntries().length`) >= 3, "What's New lists recent mobile releases");
   ok(gget(`whatsNewUnseen()`) === true, "What's New starts unseen");
   gcall(`openWhatsNew()`);
   const wnHtml = getEl('modal-root').innerHTML;
-  ok(wnHtml.includes("What's New") && wnHtml.includes('4.8.61') && wnHtml.includes('Tap the sparkle'), "What's New sheet shows the latest release");
+  ok(wnHtml.includes("What's New") && wnHtml.includes('4.8.62') && wnHtml.includes('Bluetooth thermal printing'), "What's New sheet shows the latest release");
   ok(wnHtml.includes('NEW'), "What's New marks the unseen release");
-  ok(gget(`whatsNewUnseen()`) === false && storage.get('slpWhatsNewSeenMobile') === 'mobile-4.8.61', "opening What's New marks the latest release seen");
+  ok(gget(`whatsNewUnseen()`) === false && storage.get('slpWhatsNewSeenMobile') === 'mobile-4.8.62', "opening What's New marks the latest release seen");
   gcall(`closeQuick()`);
 
   // ---- offline write queue (v3.4.35) ----
@@ -548,9 +548,16 @@ try {
   ok(timerIds.size === t1, 'dead token schedules no further reconnects');
   const savedFetchQ = sandbox.fetch;
   gcall(`queueOp('/api/sales', { items: [] })`);
-  sandbox.fetch = async () => ({ ok: false, json: async () => ({ success: false, error: 'nope' }) });
+  gcall(`queueOp('/api/expenses', { description: 'AfterFail', amount: 10 })`);
+  sandbox.fetch = async (url, opts) => {
+    if (String(url).includes('/api/sales') && opts && opts.method === 'POST') return { ok: false, json: async () => ({ success: false, error: 'nope' }) };
+    if (String(url).includes('/api/expenses') && opts && opts.method === 'POST') return { ok: true, json: async () => ({ success: true }) };
+    return savedFetchQ(url, opts);
+  };
   await gcall(`flushQueue()`);
-  ok(gget('__queue().length') === 0, 'rejected op dropped instead of blocking the queue');
+  const remQ = gget('__queue()');
+  ok(remQ.length === 1 && remQ[0].status === 'failed' && remQ[0].error === 'nope', 'rejected op marked failed without blocking the queue');
+  gcall(`discardQueueItem(${JSON.stringify(remQ[0].id)})`);
   sandbox.fetch = async () => { throw new TypeError('down'); };
   await gcall(`printSaleReceipt('INV-0000X')`);
   ok(gget('__queue().length') === 0, 'failed print is not queued for later');
@@ -825,8 +832,9 @@ try {
   await gcall(`submitShopEdit()`);
   const shopBefore = posts.length;
   getEl('se-name').value = 'New Shop Name';
+  if (getEl('se-cashier')) getEl('se-cashier').value = 'Cashier Maria';
   await gcall(`submitShopEdit()`);
-  ok(posts.length === shopBefore + 5 && posts[shopBefore].path === '/api/settings', 'shop edit saves each field');
+  ok(posts.length === shopBefore + 6 && posts[shopBefore].path === '/api/settings' && posts.slice(shopBefore).some(p => p.body && p.body.key === 'cashierName' && p.body.value === 'Cashier Maria'), 'shop edit saves each field');
 
   // ---- payment edit/delete, expense edit/delete, petty, supplier add, PO receive ----
   await gcall(`openClientDetail(1)`);
@@ -975,6 +983,18 @@ try {
   const cartNames = gget(`cart.map(c => c.name)`);
   ok(cartNames.length === 3 && cartNames[0] === 'A' && cartNames[1] === 'NEW' && cartNames[2] === 'B', 'cart: Add item here inserts below the chosen line');
   gget(`(function(){ cart.length = 0; cartInsertAfter = null; updateCartUI(); })()`);
+
+  // Salted PIN hash + brute-force lockout + direct stocktake input
+  const hashedPin = await gcall(`hashPin('2580')`);
+  ok(String(hashedPin).startsWith('v2:') && (await gcall(`verifyPinStored('2580', ${JSON.stringify(hashedPin)})`)).match === true, 'salted PIN hashes and verifies');
+  ok((await gcall(`verifyPinStored('0000', ${JSON.stringify(hashedPin)})`)).match === false, 'wrong salted PIN rejected');
+  await gcall(`(function(){ for(let i=0;i<5;i++) recordPinFail(); })()`);
+  ok(gget(`pinLockStatus().waitSec`) > 0, '5 wrong PINs trigger cooldown lockout');
+  await gcall(`clearPinFails()`);
+  await gcall(`showView('stocktake')`);
+  ok(getEl('view').innerHTML.includes('type="number"') && getEl('view').innerHTML.includes('stocktakeInput('), 'stocktake renders editable numeric input');
+  await gcall(`stocktakeInput(1, '19')`);
+  ok(getEl('st-c-1').value === '19', 'stocktakeInput updates typed count without losing state');
 
   if (failures === 0) {
     console.log('MOBILE PAGE OK: boots via 8 /api endpoints, 11 views render, cart sale + quick sell + out-of-stock guard + Bayad + expenses + PO + reports + settings + offline queue/Sync-now all verified');

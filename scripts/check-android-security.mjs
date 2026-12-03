@@ -26,6 +26,8 @@ const ALLOW = new Set([
   'android.permission.USE_BIOMETRIC',
   'android.permission.USE_FINGERPRINT',
   'android.permission.ACCESS_NETWORK_STATE',
+  'android.permission.BLUETOOTH',
+  'android.permission.BLUETOOTH_CONNECT',
   'ph.shopledger.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
 ]);
 

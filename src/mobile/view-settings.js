@@ -17,7 +17,7 @@ async function renderSettings() {
         <div class="row py-1.5"><span class="text-gray-500 w-20 shrink-0">${T('set.shop_contact')}</span><span class="text-gray-200 truncate">${esc(s.shopContact || '—')}</span></div>
         <div class="row py-1.5"><span class="text-gray-500 w-20 shrink-0">${T('set.shop_currency')}</span><span class="text-gray-200">${esc(s.currency || '₱')} ${T('set.currency_ph')}</span></div>
       </div>
-      ${phoneRole() === 'cashier' ? '' : `<button onclick="renderShopEdit()" class="btn btn-ghost btn-sm w-full mt-3"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>${T('set.edit_shop')}</button>`}
+      ${phoneRole() === 'cashier' ? ((typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) ? `<button onclick="lockPhoneNow('Enter Owner PIN to switch')" class="btn btn-ghost btn-sm w-full mt-3">Switch to Owner (PIN)</button>` : '') : `<button onclick="renderShopEdit()" class="btn btn-ghost btn-sm w-full mt-3"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>${T('set.edit_shop')}</button>`}
     </section>
     <section class="glass-card rounded-2xl p-4 mb-3 fade-in">
       <h3 class="card-title mb-1 flex items-center gap-2"><span class="icon-tile bg-blue-500/15 text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>${T('set.install_title')}</h3>
@@ -100,6 +100,10 @@ function renderShopEdit() {
             <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Receipt header (printed above shop name)</label>
             <input id="se-headertext" type="text" maxlength="200" value="${escAttr(s.receiptHeaderText || '')}" class="inp" />
           </div>
+          <div>
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${esc(T('set.cashier_name'))}</label>
+            <input id="se-cashier" type="text" maxlength="60" placeholder="e.g. Maria (printed on receipts)" value="${escAttr(s.cashierName || '')}" class="inp" />
+          </div>
           ${(typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) ? `
           <div class="grid grid-cols-2 gap-2.5">
             <div>
@@ -107,17 +111,34 @@ function renderShopEdit() {
               <input id="se-vat" type="number" min="0" max="100" step="0.01" value="${escAttr(s.vatRate ?? 0)}" class="inp" />
             </div>
             <div>
-              <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Printer port</label>
-              <input id="se-thermalport" type="number" min="1" max="65535" value="${escAttr(s.thermalPort || '9100')}" class="inp" />
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Loyalty points per ₱1</label>
+              <input id="se-ppp" type="number" min="0" step="0.01" value="${escAttr(s.pointsPerPeso ?? 1)}" class="inp" />
             </div>
           </div>
           <div>
-            <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Loyalty points per ₱1</label>
-            <input id="se-ppp" type="number" min="0" step="0.01" value="${escAttr(s.pointsPerPeso ?? 1)}" class="inp" />
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${esc(T('set.printer_mode'))}</label>
+            <select id="se-pmode" onchange="toggleShopPrinterMode(this.value)" class="inp">
+              <option value="wifi" ${(s.thermalMode || 'wifi') !== 'bt' ? 'selected' : ''}>Wi-Fi / LAN (TCP 9100)</option>
+              <option value="bt" ${s.thermalMode === 'bt' ? 'selected' : ''}>Bluetooth Thermal Printer</option>
+            </select>
           </div>
-          <div>
-            <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Printer IP (Wi-Fi receipt printer)</label>
-            <input id="se-thermal" type="text" maxlength="40" placeholder="192.168.1.50" value="${escAttr(s.thermalHost || '')}" class="inp" />
+          <div id="se-wifi-box" class="grid grid-cols-3 gap-2 ${s.thermalMode === 'bt' ? 'hidden' : ''}">
+            <div class="col-span-2">
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Printer IP (Wi-Fi)</label>
+              <input id="se-thermal" type="text" maxlength="40" placeholder="192.168.1.50" value="${escAttr(s.thermalHost || '')}" class="inp" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Port</label>
+              <input id="se-thermalport" type="number" min="1" max="65535" value="${escAttr(s.thermalPort || '9100')}" class="inp" />
+            </div>
+          </div>
+          <div id="se-bt-box" class="${s.thermalMode === 'bt' ? '' : 'hidden'}">
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">Bluetooth Printer</label>
+            <div class="text-xs text-gray-300 mb-2" id="se-bt-chosen">${s.thermalBtAddr ? esc((s.thermalBtName || 'Printer') + ' (' + s.thermalBtAddr + ')') : 'None selected'}</div>
+            <input id="se-bt-addr" type="hidden" value="${escAttr(s.thermalBtAddr || '')}" />
+            <input id="se-bt-name" type="hidden" value="${escAttr(s.thermalBtName || '')}" />
+            <button type="button" onclick="scanBtPrinters()" class="btn btn-ghost btn-sm w-full mb-2">${esc(T('set.scan_bt'))}</button>
+            <div id="se-bt-list" class="space-y-1.5"></div>
           </div>` : ''}
           <button onclick="submitShopEdit()" class="btn btn-primary btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><polyline points="20 6 9 17 4 12"/></svg>${T('set.save_shop')}</button>
           <button onclick="printTestReceipt()" class="btn btn-ghost btn-lg">${icon('printer', 14)} Test print</button>
@@ -125,19 +146,61 @@ function renderShopEdit() {
       </div>
     </div>`;
 }
+function toggleShopPrinterMode(mode) {
+  const wb = document.getElementById('se-wifi-box');
+  const bb = document.getElementById('se-bt-box');
+  if (wb) wb.classList.toggle('hidden', mode === 'bt');
+  if (bb) bb.classList.toggle('hidden', mode !== 'bt');
+}
+async function scanBtPrinters() {
+  const listEl = document.getElementById('se-bt-list');
+  const P = nativePlugin('ShopPrinter');
+  if (!P || typeof P.listBluetoothPrinters !== 'function') {
+    toast('Pair Bluetooth printer requires the Android APK', 'err');
+    return;
+  }
+  if (listEl) listEl.innerHTML = '<div class="text-xs text-gray-400">Scanning paired Bluetooth devices…</div>';
+  try {
+    const r = await P.listBluetoothPrinters();
+    const printers = (r && Array.isArray(r.printers)) ? r.printers : [];
+    if (!printers.length) {
+      if (listEl) listEl.innerHTML = '<div class="text-xs text-amber-400">No paired Bluetooth printers found. Pair your printer in Android Bluetooth Settings first.</div>';
+      return;
+    }
+    if (listEl) listEl.innerHTML = printers.map(p => `<button type="button" onclick="pickBtPrinter(${jsArg(p.address)}, ${jsArg(p.name || p.address)})" class="w-full text-left px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-blue-400 text-xs text-gray-200 flex justify-between"><span>${esc(p.name || 'Printer')}</span><span class="text-gray-400 font-mono">${esc(p.address)}</span></button>`).join('');
+  } catch (e) {
+    if (listEl) listEl.innerHTML = `<div class="text-xs text-red-400">${esc((e && e.message) || 'Bluetooth scan failed')}</div>`;
+  }
+}
+function pickBtPrinter(addr, name) {
+  const aEl = document.getElementById('se-bt-addr');
+  const nEl = document.getElementById('se-bt-name');
+  const cEl = document.getElementById('se-bt-chosen');
+  if (aEl) aEl.value = addr || '';
+  if (nEl) nEl.value = name || '';
+  if (cEl) cEl.textContent = (name || 'Printer') + ' (' + (addr || '') + ')';
+  toast('Selected ' + (name || addr), 'ok');
+}
 async function submitShopEdit() {
   const vals = {
     shopName: ((document.getElementById('se-name') || {}).value || '').trim(),
     shopAddress: ((document.getElementById('se-address') || {}).value || '').trim(),
     shopContact: ((document.getElementById('se-contact') || {}).value || '').trim(),
     receiptFooter: ((document.getElementById('se-footer') || {}).value || '').trim(),
-    receiptHeaderText: ((document.getElementById('se-headertext') || {}).value || '').trim().slice(0, 500)
+    receiptHeaderText: ((document.getElementById('se-headertext') || {}).value || '').trim().slice(0, 500),
+    cashierName: ((document.getElementById('se-cashier') || {}).value || '').trim().slice(0, 60)
   };
   if (typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) {
+    const pm = document.getElementById('se-pmode');
+    if (pm) vals.thermalMode = pm.value === 'bt' ? 'bt' : 'wifi';
     const th = document.getElementById('se-thermal');
     if (th) vals.thermalHost = (th.value || '').trim().slice(0, 40);
     const tp = document.getElementById('se-thermalport');
     if (tp) vals.thermalPort = String(Math.min(65535, Math.max(1, parseInt(tp.value) || 9100)));
+    const bta = document.getElementById('se-bt-addr');
+    if (bta) vals.thermalBtAddr = (bta.value || '').trim().slice(0, 40);
+    const btn = document.getElementById('se-bt-name');
+    if (btn) vals.thermalBtName = (btn.value || '').trim().slice(0, 80);
     const vr = document.getElementById('se-vat');
     if (vr) vals.vatRate = String(Math.min(100, Math.max(0, parseFloat(vr.value) || 0)));
     const pp = document.getElementById('se-ppp');
@@ -160,12 +223,16 @@ async function submitShopEdit() {
 // desktop's printer; on the standalone app it uses the phone's own printer.
 async function printTestReceipt() {
   const s = data.settings || {};
+  const modeLabel = s.thermalMode === 'bt'
+    ? ('BT: ' + (s.thermalBtName || s.thermalBtAddr || 'Unset'))
+    : ((s.thermalHost || '(desktop default)') + ':' + (s.thermalPort || '9100'));
   const lines = [
     { t: 'center', bold: true, size: 'double', text: s.shopName || 'Shop Ledger PH' },
     { t: 'center', text: 'TEST PRINT' },
     { t: 'divider' },
     { text: 'Date: ' + phoneToday() },
-    { text: 'Printer: ' + (s.thermalHost || '(desktop default)') + ':' + (s.thermalPort || '9100') },
+    { text: 'Printer: ' + modeLabel },
+    ...(s.cashierName ? [{ text: 'Cashier: ' + s.cashierName }] : []),
     { t: 'divider' },
     { t: 'center', text: 'If you can read this, printing works.' },
     { t: 'spacer' },

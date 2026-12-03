@@ -58,9 +58,9 @@ function _withNumbering(fn) {
 }
 
 const STORE_SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT, address TEXT, balance REAL DEFAULT 0, dueDate TEXT, createdAt TEXT, ledgerYear TEXT, isSC INTEGER DEFAULT 0, isPWD INTEGER DEFAULT 0, loyaltyPoints INTEGER DEFAULT 0, totalSpent REAL DEFAULT 0, redeemedDiscount REAL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT, address TEXT, balance REAL DEFAULT 0, creditLimit REAL DEFAULT 0, dueDate TEXT, createdAt TEXT, ledgerYear TEXT, isSC INTEGER DEFAULT 0, isPWD INTEGER DEFAULT 0, loyaltyPoints INTEGER DEFAULT 0, totalSpent REAL DEFAULT 0, redeemedDiscount REAL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS inventory (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, description TEXT, sku TEXT, barcode TEXT, category TEXT, sellPrice REAL DEFAULT 0, costPrice REAL DEFAULT 0, stock INTEGER DEFAULT 0, minStock INTEGER DEFAULT 5, lowStock INTEGER DEFAULT 5, unit TEXT DEFAULT 'pcs', image TEXT, expiryDate TEXT, variants TEXT DEFAULT '[]', createdAt TEXT, updatedAt TEXT)`,
-  `CREATE TABLE IF NOT EXISTS transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceNo TEXT, clientId INTEGER, clientName TEXT, date TEXT, createdAt TEXT, items TEXT DEFAULT '[]', subtotal REAL DEFAULT 0, totalInterest REAL DEFAULT 0, discount REAL DEFAULT 0, scDiscount REAL DEFAULT 0, grandTotal REAL DEFAULT 0, commissionRate REAL DEFAULT 0, commissionAmount REAL DEFAULT 0, paymentMethod TEXT DEFAULT 'Cash', status TEXT DEFAULT 'pending', balanceAdded INTEGER DEFAULT 0, vatExclusive REAL DEFAULT 0, vatAmount REAL DEFAULT 0, vatRate REAL DEFAULT 0.12, editedAt TEXT, returnReason TEXT, refundMethod TEXT, returnNotes TEXT, refId INTEGER, refInvoiceNo TEXT, partial INTEGER DEFAULT 0, voidReason TEXT, voidNotes TEXT, voidedAt TEXT)`,
+  `CREATE TABLE IF NOT EXISTS transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceNo TEXT, clientId INTEGER, clientName TEXT, date TEXT, createdAt TEXT, items TEXT DEFAULT '[]', subtotal REAL DEFAULT 0, totalInterest REAL DEFAULT 0, discount REAL DEFAULT 0, scDiscount REAL DEFAULT 0, grandTotal REAL DEFAULT 0, amountPaid REAL DEFAULT 0, commissionRate REAL DEFAULT 0, commissionAmount REAL DEFAULT 0, paymentMethod TEXT DEFAULT 'Cash', status TEXT DEFAULT 'pending', balanceAdded INTEGER DEFAULT 0, vatExclusive REAL DEFAULT 0, vatAmount REAL DEFAULT 0, vatRate REAL DEFAULT 0.12, editedAt TEXT, returnReason TEXT, refundMethod TEXT, returnNotes TEXT, refId INTEGER, refInvoiceNo TEXT, partial INTEGER DEFAULT 0, voidReason TEXT, voidNotes TEXT, voidedAt TEXT)`,
   `CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, clientId INTEGER, clientName TEXT, amount REAL DEFAULT 0, appliedAmount REAL DEFAULT NULL, date TEXT, type TEXT, notes TEXT, referenceNo TEXT DEFAULT '', createdAt TEXT, updatedAt TEXT)`,
   `CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, category TEXT, description TEXT, amount REAL DEFAULT 0, payee TEXT, type TEXT, refType TEXT, refId INTEGER, createdAt TEXT)`,
   `CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, contact TEXT, email TEXT, category TEXT, address TEXT, createdAt TEXT)`,
@@ -74,7 +74,8 @@ const STORE_SEED_SETTINGS = [
   ['shopName', 'My Sari-Sari Store'], ['shopContact', ''], ['shopAddress', ''],
   ['currency', '₱'], ['receiptFooter', 'Thank you for your patronage!'], ['receiptHeaderText', ''],
   ['pettyCashBalance', '0'], ['vatRate', '0'], ['pointsPerPeso', '1'],
-  ['thermalHost', ''], ['thermalPort', '9100'], ['currentCashier', '']
+  ['thermalMode', 'wifi'], ['thermalHost', ''], ['thermalPort', '9100'],
+  ['thermalBtAddr', ''], ['thermalBtName', ''], ['cashierName', ''], ['currentCashier', '']
 ];
 async function initStore(driver) {
   // Unwrap thenables: callers must pass a ready driver, but a bare promise
@@ -87,23 +88,31 @@ async function initStore(driver) {
     if (!row) await db.run('INSERT INTO settings (key, value) VALUES (?, ?)', [k, v]);
   }
   // Lightweight migrations for ledgers created by older app versions.
-  try {
-    const cols = await db.all('PRAGMA table_info(payments)', []);
-    if (!cols.some(c => c.name === 'referenceNo')) {
-      await db.exec('ALTER TABLE payments ADD COLUMN referenceNo TEXT DEFAULT \'\'');
-    }
-    // appliedAmount: portion of the payment that actually reduced the balance
-    // (overpayments are clamped, never negative debt). Lets delete/edit
-    // reverse the EXACT effect instead of inventing balance.
-    if (!cols.some(c => c.name === 'appliedAmount')) {
-      await db.exec('ALTER TABLE payments ADD COLUMN appliedAmount REAL DEFAULT NULL');
-    }
-    // paymentMethod: how the money arrived (Cash/GCash/Maya/Bank) - separate
-    // from `type` which is Partial/Full, matching the desktop ledger.
-    if (!cols.some(c => c.name === 'paymentMethod')) {
-      await db.exec('ALTER TABLE payments ADD COLUMN paymentMethod TEXT');
-    }
-  } catch (e) {}
+  const ensureCols = async (table, defs) => {
+    try {
+      const cols = await db.all('PRAGMA table_info(' + table + ')', []);
+      for (const [name, ddl] of defs) {
+        if (!cols.some(c => c.name === name)) {
+          await db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + ddl);
+        }
+      }
+    } catch (e) {}
+  };
+  await ensureCols('payments', [
+    ['referenceNo', "referenceNo TEXT DEFAULT ''"],
+    ['appliedAmount', 'appliedAmount REAL DEFAULT NULL'],
+    ['paymentMethod', 'paymentMethod TEXT']
+  ]);
+  await ensureCols('clients', [
+    ['creditLimit', 'creditLimit REAL DEFAULT 0']
+  ]);
+  await ensureCols('transactions', [
+    ['amountPaid', 'amountPaid REAL DEFAULT 0'],
+    ['scDiscount', 'scDiscount REAL DEFAULT 0'],
+    ['vatExclusive', 'vatExclusive REAL DEFAULT 0'],
+    ['vatAmount', 'vatAmount REAL DEFAULT 0'],
+    ['vatRate', 'vatRate REAL DEFAULT 0.12']
+  ]);
   return true;
 }
 async function _settingsMap() {
@@ -129,7 +138,8 @@ async function _audit(action, details) {
 function _rowClient(r) {
   return {
     id: r.id, name: r.name, phone: r.phone || '', address: r.address || '',
-    balance: r.balance || 0, dueDate: r.dueDate || '', createdAt: r.createdAt,
+    balance: r.balance || 0, creditLimit: parseFloat(r.creditLimit) || 0,
+    dueDate: r.dueDate || '', createdAt: r.createdAt,
     isSC: !!r.isSC, isPWD: !!r.isPWD,
     loyaltyPoints: r.loyaltyPoints || 0, totalSpent: r.totalSpent || 0,
     redeemedDiscount: r.redeemedDiscount || 0
@@ -168,10 +178,12 @@ async function _apiClients(method, parts, body) {
     if (name.length > 80) throw _apiErr(400, 'Name too long (max 80)');
     const opening = parseFloat(body && body.balance);
     const balance = isFinite(opening) ? Math.max(-1e9, Math.min(1e9, opening)) : 0;
+    const rawLim = parseFloat(b.creditLimit);
+    const creditLimit = isFinite(rawLim) && rawLim > 0 ? Math.min(1e9, _r2(rawLim)) : 0;
     const r = await db.run(
-      'INSERT INTO clients (name, phone, address, balance, dueDate, isSC, isPWD, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO clients (name, phone, address, balance, creditLimit, dueDate, isSC, isPWD, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [name, String(b.phone || '').trim().slice(0, 20), String(b.address || '').trim().slice(0, 200),
-       balance,
+       balance, creditLimit,
        String(b.dueDate || '').slice(0, 10), b.isSC ? 1 : 0, b.isPWD ? 1 : 0, new Date().toISOString()]
     );
     await _audit('client-add', 'Added client ' + name + ' (phone)');
@@ -185,7 +197,7 @@ async function _apiClients(method, parts, body) {
     const pays = await db.all('SELECT * FROM payments WHERE clientId = ? ORDER BY date DESC, createdAt DESC LIMIT 100', [c.id]);
     const byDate = (a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || ''));
     return {
-      client: { id: c.id, name: c.name, phone: c.phone, address: c.address, balance: c.balance || 0, dueDate: c.dueDate || '', loyaltyPoints: c.loyaltyPoints || 0, isSC: !!c.isSC, isPWD: !!c.isPWD },
+      client: { id: c.id, name: c.name, phone: c.phone, address: c.address, balance: c.balance || 0, creditLimit: parseFloat(c.creditLimit) || 0, dueDate: c.dueDate || '', loyaltyPoints: c.loyaltyPoints || 0, redeemedDiscount: parseFloat(c.redeemedDiscount) || 0, isSC: !!c.isSC, isPWD: !!c.isPWD },
       sales: txns.sort(byDate).slice(0, 100).map(t => ({
         id: t.id, invoiceNo: t.invoiceNo, date: t.date, createdAt: t.createdAt || '', grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
         items: _parseJson(t.items, []).map(i => ({
@@ -236,9 +248,12 @@ async function _apiClients(method, parts, body) {
     const rawBalance = parseFloat(b.balance);
     const hasBalance = b.balance !== undefined && b.balance !== null && b.balance !== '' && isFinite(rawBalance);
     const balance = hasBalance ? Math.max(-1e9, Math.min(1e9, rawBalance)) : (c.balance || 0);
-    await db.run('UPDATE clients SET name = ?, phone = ?, address = ?, dueDate = ?, isSC = ?, isPWD = ?, balance = ? WHERE id = ?',
+    const hasLimit = b.creditLimit !== undefined && b.creditLimit !== null && b.creditLimit !== '';
+    const rawLimit = parseFloat(b.creditLimit);
+    const creditLimit = hasLimit ? (isFinite(rawLimit) && rawLimit > 0 ? Math.min(1e9, _r2(rawLimit)) : 0) : (parseFloat(c.creditLimit) || 0);
+    await db.run('UPDATE clients SET name = ?, phone = ?, address = ?, dueDate = ?, isSC = ?, isPWD = ?, balance = ?, creditLimit = ? WHERE id = ?',
       [name, String(b.phone || '').trim().slice(0, 20), String(b.address || '').trim().slice(0, 200),
-       String(b.dueDate || '').slice(0, 10), b.isSC ? 1 : 0, b.isPWD ? 1 : 0, balance, c.id]);
+       String(b.dueDate || '').slice(0, 10), b.isSC ? 1 : 0, b.isPWD ? 1 : 0, balance, creditLimit, c.id]);
     await _audit('client-edit', 'Updated client ' + name + ' (phone)');
     _bump();
     return { success: true };
@@ -321,8 +336,15 @@ async function _apiInterestApply() {
 function _cleanInvInput(b) {
   b = b || {};
   const variants = Array.isArray(b.variants)
-    ? b.variants.filter(v => v && String(v.name || '').trim()).slice(0, 20)
-      .map(v => ({ name: String(v.name).trim().slice(0, 40), stock: Math.max(0, parseInt(v.stock) || 0) }))
+    ? b.variants.filter(v => v && String(v.name || '').trim()).slice(0, 50)
+      .map(v => {
+        const out = { name: String(v.name).trim().slice(0, 40), stock: Math.max(0, parseInt(v.stock) || 0) };
+        const vp = parseFloat(v.price);
+        if (isFinite(vp) && vp > 0) out.price = _r2(vp);
+        const vb = String(v.barcode || '').trim().slice(0, 40);
+        if (vb) out.barcode = vb;
+        return out;
+      })
     : [];
   const stock = variants.length
     ? variants.reduce((s, v) => s + v.stock, 0)
@@ -345,6 +367,37 @@ function _cleanInvInput(b) {
     variants,
     expiryDate: String(b.expiryDate || '').slice(0, 10)
   };
+}
+async function _apiInventoryImport(body) {
+  const db = _db();
+  const list = (body && body.items) || [];
+  if (!Array.isArray(list) || !list.length) throw _apiErr(400, 'No items to import');
+  if (list.length > 2000) throw _apiErr(400, 'Too many rows (max 2000)');
+  const existing = await db.all('SELECT name, sku, barcode FROM inventory', []);
+  const seenName = new Set(existing.map(i => String(i.name || '').trim().toLowerCase()).filter(Boolean));
+  const seenSku = new Set(existing.map(i => String(i.sku || '').trim().toLowerCase()).filter(Boolean));
+  const seenBar = new Set(existing.map(i => String(i.barcode || '').trim()).filter(Boolean));
+  let added = 0, skipped = 0;
+  const now = new Date().toISOString();
+  for (const row of list) {
+    const rec = _cleanInvInput(row);
+    const nk = rec.name.toLowerCase();
+    const sk = rec.sku.toLowerCase();
+    if (!rec.name || rec.name.length > 80 || seenName.has(nk) || (sk && seenSku.has(sk)) || (rec.barcode && seenBar.has(rec.barcode))) {
+      skipped++; continue;
+    }
+    seenName.add(nk);
+    if (sk) seenSku.add(sk);
+    if (rec.barcode) seenBar.add(rec.barcode);
+    await db.run(
+      'INSERT INTO inventory (name, description, sku, barcode, category, sellPrice, costPrice, stock, minStock, lowStock, unit, expiryDate, variants, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [rec.name, '', rec.sku, rec.barcode, rec.category, rec.sellPrice, rec.costPrice, rec.stock, rec.minStock, rec.lowStock, rec.unit, rec.expiryDate, JSON.stringify(rec.variants), now]
+    );
+    added++;
+  }
+  await _audit('inventory-import', 'Imported ' + added + ' inventory items from CSV (' + skipped + ' skipped) (phone)');
+  _bump();
+  return { success: true, added, skipped };
 }
 function _mapInv(i) {
   return {
@@ -509,25 +562,69 @@ async function _nextInvoiceNo(db) {
   }
   return 'INV-' + String(mx + 1).padStart(5, '0');
 }
+function _normalizeVatRate(val) {
+  let r = parseFloat(val) || 0;
+  if (r > 1) r = r / 100;
+  return r > 0 ? r : 0;
+}
+function _signedLineQty(it) {
+  it = it || {};
+  const q = parseInt(it.qty, 10);
+  if (Number.isFinite(q) && q !== 0) return q;
+  const n = String(it.name || '').trim();
+  if (/^-?\d+$/.test(n)) {
+    const k = parseInt(n, 10);
+    if (Number.isFinite(k) && k !== 0) return k;
+  }
+  return 1;
+}
+function _calcCogs(txns, invRows) {
+  const byId = {}, byName = {};
+  for (const i of (invRows || [])) {
+    if (i.id != null) byId[String(i.id)] = parseFloat(i.costPrice) || 0;
+    if (i.name) byName[String(i.name).trim().toLowerCase()] = parseFloat(i.costPrice) || 0;
+  }
+  let total = 0;
+  for (const t of (txns || [])) {
+    const items = Array.isArray(t.items) ? t.items : _parseJson(t.items, []);
+    for (const it of items) {
+      const q = _signedLineQty(it);
+      let uc = parseFloat(it.costPrice);
+      if (!isFinite(uc)) {
+        if (it.invId != null && byId[String(it.invId)] !== undefined) uc = byId[String(it.invId)];
+        else uc = byName[String(it.description || it.name || '').trim().toLowerCase()] || 0;
+      }
+      total += q * (uc || 0);
+    }
+  }
+  return _r2(total);
+}
+function _txnDebtAdded(t) {
+  if (!t || !t.clientId) return 0;
+  const added = (t.balanceAdded !== undefined) ? !!t.balanceAdded : !!(t.paymentMethod && t.paymentMethod !== 'Cash');
+  if (!added) return 0;
+  const paid = parseFloat(t.amountPaid);
+  if (isFinite(paid) && paid > 0) return Math.max(0, _r2((t.grandTotal || 0) - paid));
+  return t.grandTotal || 0;
+}
 async function _applySale(body) {
   const db = _db();
-  const { clientId, items, paymentMethod, discount } = body || {};
+  const { clientId, items, paymentMethod, discount, scDiscount, useRedeemed, amountPaid } = body || {};
   if (!items || !Array.isArray(items) || items.length === 0) throw _apiErr(400, 'At least one item required');
   if (items.length > 100) throw _apiErr(400, 'Too many items (max 100)');
   for (const item of items) {
     if (!item.description || typeof item.description !== 'string') throw _apiErr(400, 'Each item must have a description');
     if (!_validateAmount(item.unitCost)) throw _apiErr(400, 'Invalid item price');
-    // Explicit qty validation: 0/negative/NaN are rejected instead of being
-    // silently coerced to 1 (a mistyped quantity must fail loudly).
     if (item.qty !== undefined && item.qty !== null && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) throw _apiErr(400, 'Invalid item quantity');
   }
   if (discount && !_validateAmount(discount)) throw _apiErr(400, 'Invalid discount');
+  if (scDiscount && !_validateAmount(scDiscount)) throw _apiErr(400, 'Invalid SC/PWD discount');
+  const hasExplicitPaid = amountPaid !== undefined && amountPaid !== null && amountPaid !== '';
+  if (hasExplicitPaid && !_validateAmount(amountPaid)) throw _apiErr(400, 'Invalid paid amount');
   if (paymentMethod && !PAY_METHODS.includes(paymentMethod)) throw _apiErr(400, 'Invalid payment method');
   return _withNumbering(async () => {
-    const invoiceNo = await _nextInvoiceNo(db);
     const today = _todayStr();
     const lineSub = (i) => ((i.qty || 1) * (i.unitCost || 0));
-    // Rate is %/MONTH, prorated by whole days from the line date (min 1 day).
     const lineInt = (i) => {
       const rate = parseFloat(i.intRate) || 0;
       if (!rate || !lineSub(i)) return 0;
@@ -537,30 +634,61 @@ async function _applySale(body) {
       days = Math.max(1, days);
       return _r2(lineSub(i) * (rate / 100) * (days / 30));
     };
-    const subtotal = items.reduce((s, i) => s + lineSub(i), 0);
+    const subtotal = _r2(items.reduce((s, i) => s + lineSub(i), 0));
     const totalInterest = _r2(items.reduce((s, i) => s + lineInt(i), 0));
-    const d = parseFloat(discount) || 0;
-    const grandTotal = Math.max(0, _r2(subtotal + totalInterest - d));
+    const scDisc = _r2(Math.min(subtotal, Math.max(0, parseFloat(scDiscount) || 0)));
+    const baseDisc = _r2(Math.max(scDisc, parseFloat(discount) || 0));
+    let clientData = null;
     let clientName = 'Walk-in';
     if (clientId) {
-      const cd = await db.get('SELECT * FROM clients WHERE id = ?', [clientId]);
-      if (cd) clientName = cd.name;
+      clientData = await db.get('SELECT * FROM clients WHERE id = ?', [clientId]);
+      if (clientData) clientName = clientData.name;
     }
+    let redeemedUsed = 0;
+    if (useRedeemed && clientData && (parseFloat(clientData.redeemedDiscount) || 0) > 0) {
+      const availBeforeRedeem = Math.max(0, _r2(subtotal + totalInterest - baseDisc));
+      redeemedUsed = _r2(Math.min(availBeforeRedeem, parseFloat(clientData.redeemedDiscount) || 0));
+    }
+    const totalDisc = _r2(baseDisc + redeemedUsed);
+    const grandTotal = Math.max(0, _r2(subtotal + totalInterest - totalDisc));
     const payMethod = paymentMethod || 'Cash';
+    let paidNow = 0;
+    let addedToBalance = 0;
+    if (hasExplicitPaid) {
+      paidNow = _r2(Math.min(grandTotal, Math.max(0, parseFloat(amountPaid) || 0)));
+      addedToBalance = clientId ? _r2(Math.max(0, grandTotal - paidNow)) : 0;
+      if (!clientId && paidNow < grandTotal - 0.004) throw _apiErr(400, 'Select a client for unpaid credit balance');
+    } else {
+      paidNow = payMethod === 'Cash' ? grandTotal : 0;
+      addedToBalance = (clientId && payMethod !== 'Cash') ? grandTotal : 0;
+    }
+    const balanceAdded = addedToBalance > 0;
+    if (balanceAdded && clientData && Number(clientData.creditLimit) > 0) {
+      const nextBal = _r2((clientData.balance || 0) + addedToBalance);
+      if (nextBal > Number(clientData.creditLimit) + 0.004) {
+        throw _apiErr(400, 'Credit limit exceeded (limit ₱' + Number(clientData.creditLimit).toFixed(2) + ', would be ₱' + nextBal.toFixed(2) + ')');
+      }
+    }
+    const s = await _settingsMap();
+    const vatFrac = scDisc > 0 ? 0 : _normalizeVatRate(s.vatRate);
+    const vatExclusive = vatFrac > 0 ? _r2(grandTotal / (1 + vatFrac)) : 0;
+    const vatAmount = vatFrac > 0 ? _r2(grandTotal - vatExclusive) : 0;
+    const invoiceNo = await _nextInvoiceNo(db);
     const storedItems = items.map(i => Object.assign({}, i, {
       amount: _r2(lineSub(i) + lineInt(i))
     }));
     const now = new Date().toISOString();
     for (const item of storedItems) {
       let invId = item.invId;
+      let invRow = null;
       if (!invId && item.description) {
         const desc = String(item.description).trim();
         const qty = Math.max(1, parseInt(item.qty) || 1);
         const unitCost = item.unitCost || 0;
         if (desc) {
-          const all = await db.all('SELECT id, name FROM inventory', []);
+          const all = await db.all('SELECT id, name, costPrice FROM inventory', []);
           const f = all.find(i => String(i.name || '').trim().toLowerCase() === desc.toLowerCase());
-          if (f) invId = f.id;
+          if (f) { invId = f.id; invRow = f; }
           else {
             const r = await db.run(
               'INSERT INTO inventory (name, description, sku, category, stock, minStock, lowStock, costPrice, sellPrice, createdAt) VALUES (?, ?, ?, ?, ?, 5, 5, 0, ?, ?)',
@@ -570,12 +698,19 @@ async function _applySale(body) {
             await _audit('inventory', 'Auto-created from sale: ' + desc + ' (phone)');
           }
         }
+      } else if (invId) {
+        invRow = await db.get('SELECT id, costPrice FROM inventory WHERE id = ?', [invId]);
       }
       if (invId) item.invId = invId;
+      const itemCost = (item.costPrice !== undefined && item.costPrice !== null && isFinite(parseFloat(item.costPrice)))
+        ? Math.max(0, parseFloat(item.costPrice))
+        : (invRow && parseFloat(invRow.costPrice)) || 0;
+      item.costPrice = _r2(itemCost);
     }
+    const status = (grandTotal <= 0 || (hasExplicitPaid && addedToBalance === 0)) ? 'paid' : 'pending';
     await db.run(
-      'INSERT INTO transactions (invoiceNo, clientId, clientName, date, createdAt, items, subtotal, totalInterest, discount, scDiscount, grandTotal, paymentMethod, status, balanceAdded) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
-      [invoiceNo, clientId || null, clientName, _todayStr(), now, JSON.stringify(storedItems), subtotal, totalInterest, d, grandTotal, payMethod, grandTotal <= 0 ? 'paid' : 'pending', (clientId && payMethod !== 'Cash') ? 1 : 0]
+      'INSERT INTO transactions (invoiceNo, clientId, clientName, date, createdAt, items, subtotal, totalInterest, discount, scDiscount, grandTotal, amountPaid, paymentMethod, status, balanceAdded, vatExclusive, vatAmount, vatRate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [invoiceNo, clientId || null, clientName, _todayStr(), now, JSON.stringify(storedItems), subtotal, totalInterest, totalDisc, scDisc, grandTotal, paidNow, payMethod, status, balanceAdded ? 1 : 0, vatExclusive, vatAmount, vatFrac]
     );
     await _audit('sale', 'Mobile sale ' + invoiceNo + ' - ₱' + grandTotal.toFixed(2) + ' (phone)');
     for (const item of storedItems) {
@@ -593,25 +728,26 @@ async function _applySale(body) {
         }
       }
     }
-    if (clientId) {
-      const c = await db.get('SELECT * FROM clients WHERE id = ?', [clientId]);
-      if (c && payMethod !== 'Cash') {
-        const stale = _staleDueDate(c.balance, c.dueDate, today);
-        await db.run('UPDATE clients SET balance = ?, dueDate = ? WHERE id = ?',
-          [_r2((c.balance || 0) + grandTotal), stale ? '' : (c.dueDate || ''), c.id]);
-      }
-      if (c) {
-        const s = await _settingsMap();
-        const ppp = parseFloat(s.pointsPerPeso) || 1;
-        const earned = Math.floor((Number(grandTotal) || 0) * ppp);
-        if (earned > 0) {
-          await db.run('UPDATE clients SET loyaltyPoints = ?, totalSpent = ? WHERE id = ?',
-            [(c.loyaltyPoints || 0) + earned, (c.totalSpent || 0) + grandTotal, c.id]);
-        }
-      }
+    if (clientData) {
+      const c = (await db.get('SELECT * FROM clients WHERE id = ?', [clientData.id])) || clientData;
+      const ppp = parseFloat(s.pointsPerPeso) || 1;
+      const earned = Math.floor((Number(grandTotal) || 0) * ppp);
+      const stale = (addedToBalance > 0) && _staleDueDate(c.balance, c.dueDate, today);
+      const nextBal = _r2((c.balance || 0) + addedToBalance);
+      const nextPts = (c.loyaltyPoints || 0) + Math.max(0, earned);
+      const nextSpent = _r2((c.totalSpent || 0) + grandTotal);
+      const nextRedeem = _r2(Math.max(0, (c.redeemedDiscount || 0) - redeemedUsed));
+      await db.run(
+        'UPDATE clients SET balance = ?, dueDate = ?, loyaltyPoints = ?, totalSpent = ?, redeemedDiscount = ? WHERE id = ?',
+        [nextBal, stale ? '' : (c.dueDate || ''), nextPts, nextSpent, nextRedeem, c.id]
+      );
     }
     _bump();
-    return { success: true, invoiceNo };
+    return {
+      success: true, invoiceNo, grandTotal, scDiscount: scDisc, discount: totalDisc,
+      redeemedUsed, vatExclusive, vatAmount, vatRate: vatFrac,
+      amountPaid: paidNow, balanceAdded, addedToBalance
+    };
   });
 }
 function _mapTxnList(t) {
@@ -620,7 +756,10 @@ function _mapTxnList(t) {
     id: t.id, invoiceNo: t.invoiceNo, clientName: t.clientName, paymentMethod: t.paymentMethod,
     date: t.date, createdAt: t.createdAt, grandTotal: t.grandTotal, subtotal: t.subtotal,
     totalInterest: t.totalInterest, discount: t.discount, scDiscount: t.scDiscount,
-    status: t.status, items: items.length
+    amountPaid: parseFloat(t.amountPaid) || 0, balanceAdded: !!t.balanceAdded,
+    vatExclusive: parseFloat(t.vatExclusive) || 0, vatAmount: parseFloat(t.vatAmount) || 0, vatRate: parseFloat(t.vatRate) || 0,
+    status: t.status, items: items.length,
+    itemNames: items.map(i => i.description || i.name || '').filter(Boolean).join(', ')
   };
 }
 async function _apiSales(method, parts, body, query) {
@@ -633,8 +772,8 @@ async function _apiSales(method, parts, body, query) {
   }
   if (method === 'GET' && parts.length === 0) {
     const limit = Math.min(parseInt(query.limit) || 200, 500);
-    // SQL-level cap: years of sales must never all land in memory at once.
-    const rows = await db.all('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC LIMIT ?', [limit]);
+    const offset = Math.max(0, parseInt(query.offset) || 0);
+    const rows = await db.all('SELECT * FROM transactions ORDER BY date DESC, createdAt DESC LIMIT ? OFFSET ?', [limit, offset]);
     return rows.map(_mapTxnList);
   }
   if (method === 'GET' && parts.length === 1) {
@@ -646,7 +785,10 @@ async function _apiSales(method, parts, body, query) {
       id: full.id, invoiceNo: full.invoiceNo, clientId: full.clientId || null, clientName: full.clientName,
       paymentMethod: full.paymentMethod, date: full.date, createdAt: full.createdAt,
       grandTotal: full.grandTotal, subtotal: full.subtotal, totalInterest: full.totalInterest,
-      discount: full.discount, scDiscount: full.scDiscount, status: full.status, items: full.items,
+      discount: full.discount, scDiscount: full.scDiscount,
+      amountPaid: parseFloat(full.amountPaid) || 0, balanceAdded: !!full.balanceAdded,
+      vatExclusive: parseFloat(full.vatExclusive) || 0, vatAmount: parseFloat(full.vatAmount) || 0, vatRate: parseFloat(full.vatRate) || 0,
+      status: full.status, items: full.items,
       voidReason: full.voidReason || '', returnReason: full.returnReason || '',
       refId: full.refId || null, refInvoiceNo: full.refInvoiceNo || null
     };
@@ -655,25 +797,26 @@ async function _apiSales(method, parts, body, query) {
 }
 async function _apiSetPayment(ref, body) {
   // Change a recorded sale's payment method. Flipping to/from Cash moves the
-  // client's debt by the sale total, so a mis-keyed Cash sale becomes utang.
+  // client's debt by the unpaid sale balance.
   const db = _db();
   const pm = body && body.paymentMethod;
   if (!PAY_METHODS.includes(pm)) throw _apiErr(400, 'Invalid payment method');
   const t = await db.get('SELECT * FROM transactions WHERE invoiceNo = ? OR id = ?', [String(ref), String(ref)]);
   if (!t) throw _apiErr(404, 'Transaction not found');
   if (t.status === 'voided' || t.status === 'return' || t.status === 'interest') throw _apiErr(400, 'Sale is closed');
-  const oldAdded = !!(t.balanceAdded !== undefined ? t.balanceAdded : (t.clientId && t.paymentMethod !== 'Cash'));
+  const oldDebt = _txnDebtAdded(t);
   const newAdded = !!(t.clientId && pm !== 'Cash');
-  if (oldAdded !== newAdded && t.clientId) {
+  const newPaid = newAdded ? 0 : (t.grandTotal || 0);
+  const newDebt = newAdded ? (t.grandTotal || 0) : 0;
+  if (oldDebt !== newDebt && t.clientId) {
     const c = await db.get('SELECT * FROM clients WHERE id = ?', [t.clientId]);
     if (c) {
-      const delta = newAdded ? (t.grandTotal || 0) : -(t.grandTotal || 0);
-      const stale = newAdded && _staleDueDate(c.balance, c.dueDate, _todayStr());
-      await db.run('UPDATE clients SET balance = ?, dueDate = ? WHERE id = ?',
-        [_r2((c.balance || 0) + delta), stale ? '' : (c.dueDate || ''), c.id]);
+      const delta = _r2(newDebt - oldDebt);
+      const stale = newDebt > oldDebt && _staleDueDate(c.balance, c.dueDate, _todayStr());
+      await db.run('UPDATE clients SET balance = ?, dueDate = ? WHERE id = ?', [_r2((c.balance || 0) + delta), stale ? '' : (c.dueDate || ''), c.id]);
     }
   }
-  await db.run('UPDATE transactions SET paymentMethod = ?, balanceAdded = ?, editedAt = ? WHERE id = ?', [pm, newAdded ? 1 : 0, new Date().toISOString(), t.id]);
+  await db.run('UPDATE transactions SET paymentMethod = ?, balanceAdded = ?, amountPaid = ?, editedAt = ? WHERE id = ?', [pm, newAdded ? 1 : 0, newPaid, new Date().toISOString(), t.id]);
   await _audit('sale-edit', 'Payment method -> ' + pm + ' (' + t.invoiceNo + ') (phone)');
   _bump();
   return { success: true, paymentMethod: pm, balanceAdded: newAdded };
@@ -682,7 +825,7 @@ async function _apiSaleEdit(ref, body) {
   // Full edit of a recorded sale: replace items/totals and reconcile stock and
   // the client's utang balance. Same interest math as _applySale.
   const db = _db();
-  const { clientId, items, paymentMethod, discount } = body || {};
+  const { clientId, items, paymentMethod, discount, scDiscount, amountPaid } = body || {};
   if (!items || !Array.isArray(items) || items.length === 0) throw _apiErr(400, 'At least one item required');
   if (items.length > 100) throw _apiErr(400, 'Too many items (max 100)');
   for (const item of items) {
@@ -691,6 +834,9 @@ async function _apiSaleEdit(ref, body) {
     if (item.qty !== undefined && item.qty !== null && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) throw _apiErr(400, 'Invalid item quantity');
   }
   if (discount && !_validateAmount(discount)) throw _apiErr(400, 'Invalid discount');
+  if (scDiscount && !_validateAmount(scDiscount)) throw _apiErr(400, 'Invalid SC/PWD discount');
+  const hasExplicitPaid = amountPaid !== undefined && amountPaid !== null && amountPaid !== '';
+  if (hasExplicitPaid && !_validateAmount(amountPaid)) throw _apiErr(400, 'Invalid paid amount');
   if (paymentMethod && !PAY_METHODS.includes(paymentMethod)) throw _apiErr(400, 'Invalid payment method');
   const t = await db.get('SELECT * FROM transactions WHERE invoiceNo = ? OR id = ?', [String(ref), String(ref)]);
   if (!t) throw _apiErr(404, 'Transaction not found');
@@ -708,14 +854,28 @@ async function _apiSaleEdit(ref, body) {
   };
   const subtotal = _r2(items.reduce((s, i) => s + lineSub(i), 0));
   const totalInterest = _r2(items.reduce((s, i) => s + lineInt(i), 0));
-  const d = parseFloat(discount) || 0;
+  const scDisc = _r2(Math.min(subtotal, Math.max(0, parseFloat(scDiscount !== undefined ? scDiscount : t.scDiscount) || 0)));
+  const d = _r2(Math.max(scDisc, parseFloat(discount) || 0));
   const grandTotal = Math.max(0, _r2(subtotal + totalInterest - d));
   const payMethod = paymentMethod || 'Cash';
+  let paidNow = 0, addedToBalance = 0;
+  if (hasExplicitPaid) {
+    paidNow = _r2(Math.min(grandTotal, Math.max(0, parseFloat(amountPaid) || 0)));
+    addedToBalance = clientId ? _r2(Math.max(0, grandTotal - paidNow)) : 0;
+    if (!clientId && paidNow < grandTotal - 0.004) throw _apiErr(400, 'Select a client for unpaid credit balance');
+  } else {
+    paidNow = payMethod === 'Cash' ? grandTotal : 0;
+    addedToBalance = (clientId && payMethod !== 'Cash') ? grandTotal : 0;
+  }
+  const s = await _settingsMap();
+  const vatFrac = scDisc > 0 ? 0 : _normalizeVatRate(s.vatRate);
+  const vatExclusive = vatFrac > 0 ? _r2(grandTotal / (1 + vatFrac)) : 0;
+  const vatAmount = vatFrac > 0 ? _r2(grandTotal - vatExclusive) : 0;
   let clientName = 'Walk-in';
   if (clientId) { const cd = await db.get('SELECT * FROM clients WHERE id = ?', [clientId]); if (cd) clientName = cd.name; }
   const oldItems = _parseJson(t.items, []);
-  const oldAdded = !!(t.balanceAdded ? t.balanceAdded : (t.clientId && t.paymentMethod !== 'Cash'));
-  const newAdded = !!(clientId && payMethod !== 'Cash');
+  const oldDebt = _txnDebtAdded(t);
+  const newAdded = addedToBalance > 0;
   const adjustStock = async (invId, variantName, delta) => {
     if (!invId) return;
     const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [invId]);
@@ -729,24 +889,30 @@ async function _apiSaleEdit(ref, body) {
   await db.exec('BEGIN');
   try {
     for (const it of oldItems) await adjustStock(it.invId, it.variantName, (parseInt(it.qty) || 1));
-    if (oldAdded && t.clientId) {
+    if (oldDebt && t.clientId) {
       const c = await db.get('SELECT * FROM clients WHERE id = ?', [t.clientId]);
-      // Reverse the old total EXACTLY (no clamp): clamping to 0 discards the
-      // effect of partial payments and snaps the balance back to the old total.
-      if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - (t.grandTotal || 0)), c.id]);
+      if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - oldDebt), c.id]);
     }
-    for (const it of items) await adjustStock(it.invId, it.variantName, -((parseInt(it.qty) || 1)));
+    const storedItems = [];
+    for (const it of items) {
+      await adjustStock(it.invId, it.variantName, -((parseInt(it.qty) || 1)));
+      let cost = parseFloat(it.costPrice);
+      if (!isFinite(cost) && it.invId) {
+        const inv = await db.get('SELECT costPrice FROM inventory WHERE id = ?', [it.invId]);
+        cost = (inv && parseFloat(inv.costPrice)) || 0;
+      }
+      storedItems.push(Object.assign({}, it, { amount: _r2(lineSub(it) + lineInt(it)), costPrice: _r2(Math.max(0, cost || 0)) }));
+    }
     if (newAdded && clientId) {
       const c = await db.get('SELECT * FROM clients WHERE id = ?', [clientId]);
       if (c) {
-        const stale = _staleDueDate(c.balance, c.dueDate, today);
-        await db.run('UPDATE clients SET balance = ?, dueDate = ? WHERE id = ?',
-          [_r2((c.balance || 0) + grandTotal), stale ? '' : (c.dueDate || ''), c.id]);
+        const stale = addedToBalance > 0 && _staleDueDate(c.balance, c.dueDate, today);
+        await db.run('UPDATE clients SET balance = ?, dueDate = ? WHERE id = ?', [_r2((c.balance || 0) + addedToBalance), stale ? '' : (c.dueDate || ''), c.id]);
       }
     }
-    const storedItems = items.map(i => Object.assign({}, i, { amount: _r2(lineSub(i) + lineInt(i)) }));
-    await db.run('UPDATE transactions SET clientId = ?, clientName = ?, items = ?, subtotal = ?, totalInterest = ?, discount = ?, scDiscount = 0, grandTotal = ?, paymentMethod = ?, status = ?, balanceAdded = ?, editedAt = ? WHERE id = ?',
-      [clientId || null, clientName, JSON.stringify(storedItems), subtotal, totalInterest, d, grandTotal, payMethod, grandTotal <= 0 ? 'paid' : 'pending', newAdded ? 1 : 0, new Date().toISOString(), t.id]);
+    const status = (grandTotal <= 0 || (hasExplicitPaid && addedToBalance === 0)) ? 'paid' : 'pending';
+    await db.run('UPDATE transactions SET clientId = ?, clientName = ?, items = ?, subtotal = ?, totalInterest = ?, discount = ?, scDiscount = ?, grandTotal = ?, amountPaid = ?, paymentMethod = ?, status = ?, balanceAdded = ?, vatExclusive = ?, vatAmount = ?, vatRate = ?, editedAt = ? WHERE id = ?',
+      [clientId || null, clientName, JSON.stringify(storedItems), subtotal, totalInterest, d, scDisc, grandTotal, paidNow, payMethod, status, newAdded ? 1 : 0, vatExclusive, vatAmount, vatFrac, new Date().toISOString(), t.id]);
     await db.exec('COMMIT');
   } catch (e) {
     try { await db.exec('ROLLBACK'); } catch (_) {}
@@ -823,10 +989,11 @@ async function _apiVoid(body) {
       }
     }
   }
-  if (t.balanceAdded && t.clientId) {
+  const debtReversal = _txnDebtAdded(t);
+  if (debtReversal && t.clientId) {
     const c = await db.get('SELECT * FROM clients WHERE id = ?', [t.clientId]);
-    // Reverse exactly (no clamp) so a void keeps any partial payments intact.
-    if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - (t.grandTotal || 0)), c.id]);
+    // Reverse exactly what the sale added (supports split payments too).
+    if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - debtReversal), c.id]);
   }
   await db.run('UPDATE transactions SET status = ?, voidedAt = ?, voidReason = ? WHERE id = ?', ['voided', new Date().toISOString(), reason, t.id]);
   await _audit('sale-void', 'Mobile void ' + String(ref) + ' (phone)');
@@ -921,7 +1088,8 @@ async function _apiReturns(body) {
       return (remaining[k] ? remaining[k].left : 0) > 0;
     });
     const now = new Date().toISOString();
-    const touchedBalance = !!(orig.clientId && (orig.paymentMethod || 'Cash') !== 'Cash');
+    const touchedBalance = _txnDebtAdded(orig) > 0 || !!(orig.clientId && (orig.paymentMethod || 'Cash') !== 'Cash');
+    const balReduce = orig.amountPaid > 0 ? Math.min(absTotal, _txnDebtAdded(orig)) : absTotal;
     await db.run(
       'INSERT INTO transactions (invoiceNo, clientId, clientName, date, createdAt, items, subtotal, totalInterest, discount, scDiscount, grandTotal, paymentMethod, status, refId, refInvoiceNo, partial, returnReason, balanceAdded) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?)',
       [invoiceNo, orig.clientId || null, orig.clientName || 'Walk-in', _todayStr(), now, JSON.stringify(items), -retSub, grandTotal, orig.paymentMethod || 'Cash', 'return', orig.id || null, orig.invoiceNo || null, partial ? 1 : 0, reason, touchedBalance ? 1 : 0]
@@ -943,7 +1111,7 @@ async function _apiReturns(body) {
     }
     if (orig.clientId && (orig.paymentMethod || 'Cash') !== 'Cash') {
       const c = await db.get('SELECT * FROM clients WHERE id = ?', [orig.clientId]);
-      if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - absTotal), c.id]);
+      if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - balReduce), c.id]);
     }
     await _audit('return', 'Mobile return ' + (orig.invoiceNo || '') + ' → ' + invoiceNo + ' - ₱' + absTotal.toFixed(2) + (partial ? ' (partial)' : '') + ' (phone)');
     _bump();
@@ -968,12 +1136,13 @@ async function _apiPayments(method, parts, body) {
     const balBefore = c ? (c.balance || 0) : 0;
     const pt = (type === 'Full' || type === 'Partial' || type === 'Settle') ? type : (amtNum >= balBefore ? 'Full' : 'Partial');
     const applied = amtNum;
-    await db.run('INSERT INTO payments (clientId, amount, appliedAmount, type, date, notes, referenceNo, paymentMethod, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    const pr = await db.run('INSERT INTO payments (clientId, amount, appliedAmount, type, date, notes, referenceNo, paymentMethod, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [clientId || null, amtNum, applied, pt, safeDate, note, ref, pm, new Date().toISOString()]);
-    if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2(balBefore - amtNum), c.id]);
+    const balAfter = c ? _r2(balBefore - amtNum) : 0;
+    if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [balAfter, c.id]);
     await _audit('payment', 'Mobile payment ' + (c ? c.name : 'client') + ' - ₱' + amtNum.toFixed(2) + ' (phone)');
     _bump();
-    return { success: true };
+    return { success: true, paymentId: (pr && pr.lastID) || null, date: safeDate, clientName: c ? c.name : 'Client', amount: amtNum, type: pt, paymentMethod: pm, referenceNo: ref, notes: note, balanceBefore: balBefore, balanceAfter: balAfter };
   }
   if (method === 'PUT' && parts.length === 1) {
     const p = await db.get('SELECT * FROM payments WHERE id = ?', [parts[0]]);
@@ -1297,29 +1466,35 @@ async function _apiPOs(method, parts, body) {
 // ---------- reports / stats / settings / audit ----------
 async function _apiStats() {
   const db = _db();
-  // Slim columns: aggregates never need the items blobs.
-  const txns = await db.all('SELECT id, invoiceNo, clientId, clientName, date, createdAt, grandTotal, paymentMethod, status FROM transactions', []);
+  // Include items so COGS can be deducted from net profit.
+  const txns = await db.all('SELECT id, invoiceNo, clientId, clientName, date, createdAt, items, grandTotal, paymentMethod, status FROM transactions', []);
   const exps = await db.all('SELECT * FROM expenses', []);
   const pays = await db.all('SELECT * FROM payments', []);
   const clients = await db.all('SELECT id, balance FROM clients', []);
-  const inv = await db.all('SELECT stock, lowStock, minStock FROM inventory', []);
+  const inv = await db.all('SELECT id, name, costPrice, stock, lowStock, minStock FROM inventory', []);
   const tStr = _todayStr();
+  const mStr = tStr.slice(0, 7);
   const todayTx = txns.filter(t => t.date === tStr && _active(t));
+  const monthTx = txns.filter(t => (t.date || '').startsWith(mStr) && _active(t));
+  const todaySales = todayTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
+  const monthSales = monthTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
+  const todayExp = _dayTotal(exps, e => e.date === tStr);
+  const monthExp = _dayTotal(exps, e => (e.date || '').startsWith(mStr));
+  const todayCogs = _calcCogs(todayTx, inv);
+  const monthCogs = _calcCogs(monthTx, inv);
   const refundAbs = (t) => Math.abs(t.grandTotal || 0);
   return {
     clients: clients.length, inventory: inv.length,
     totalUtang: clients.reduce((s, c) => s + (c.balance || 0), 0),
     lowStockCount: inv.filter(i => (i.stock || 0) <= (i.lowStock ?? i.minStock ?? 5)).length,
-    todaySales: todayTx.reduce((s, t) => s + (t.grandTotal || 0), 0),
-    todayExpenses: _dayTotal(exps, e => e.date === tStr),
+    todaySales, todayExpenses: todayExp, todayCogs,
     todayCollected: _dayTotal(pays, p => p.date === tStr),
-    todayProfit: todayTx.reduce((s, t) => s + (t.grandTotal || 0), 0) - _dayTotal(exps, e => e.date === tStr),
+    todayProfit: _r2(todaySales - todayCogs - todayExp),
     todayRefunds: txns.filter(t => t.date === tStr && t.status === 'return').reduce((s, t) => s + refundAbs(t), 0),
-    monthRefunds: txns.filter(t => (t.date || '').startsWith(tStr.slice(0, 7)) && t.status === 'return').reduce((s, t) => s + refundAbs(t), 0),
-    monthSales: txns.filter(t => (t.date || '').startsWith(tStr.slice(0, 7)) && _active(t)).reduce((s, t) => s + (t.grandTotal || 0), 0),
-    monthCollected: _dayTotal(pays, p => (p.date || '').startsWith(tStr.slice(0, 7))),
-    monthExpenses: _dayTotal(exps, e => (e.date || '').startsWith(tStr.slice(0, 7))),
-    monthProfit: txns.filter(t => (t.date || '').startsWith(tStr.slice(0, 7)) && _active(t)).reduce((s, t) => s + (t.grandTotal || 0), 0) - _dayTotal(exps, e => (e.date || '').startsWith(tStr.slice(0, 7))),
+    monthRefunds: txns.filter(t => (t.date || '').startsWith(mStr) && t.status === 'return').reduce((s, t) => s + refundAbs(t), 0),
+    monthSales, monthCollected: _dayTotal(pays, p => (p.date || '').startsWith(mStr)),
+    monthExpenses: monthExp, monthCogs,
+    monthProfit: _r2(monthSales - monthCogs - monthExp),
     recent: txns.filter(_active)
       .sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')))
       .slice(0, 5)
@@ -1331,6 +1506,7 @@ async function _apiReports(query) {
   const txns = await db.all('SELECT * FROM transactions', []);
   const exps = await db.all('SELECT * FROM expenses', []);
   const pays = await db.all('SELECT * FROM payments', []);
+  const inv = await db.all('SELECT id, name, costPrice FROM inventory', []);
   const tStr = _todayStr();
   const mStr = /^\d{4}-\d{2}$/.test(query.month || '') ? query.month : tStr.slice(0, 7);
   const refundAbs = (t) => Math.abs(t.grandTotal || 0);
@@ -1355,20 +1531,26 @@ async function _apiReports(query) {
       refunds: txns.filter(t => t.status === 'return' && t.date === d).reduce((s, t) => s + refundAbs(t), 0)
     });
   }
+  const todayTx = txns.filter(t => _active(t) && t.date === tStr);
+  const monthTx = txns.filter(t => _active(t) && (t.date || '').startsWith(mStr));
+  const todaySales = todayTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
+  const todayExp = _dayTotal(exps, e => e.date === tStr);
+  const todayCogs = _calcCogs(todayTx, inv);
+  const monthSales = monthTx.reduce((s, t) => s + (t.grandTotal || 0), 0);
+  const monthExp = _dayTotal(exps, e => (e.date || '').startsWith(mStr));
+  const monthCogs = _calcCogs(monthTx, inv);
   return {
     monthStr: mStr,
     today: {
-      sales: txns.filter(t => _active(t) && t.date === tStr).reduce((s, t) => s + (t.grandTotal || 0), 0),
-      expenses: _dayTotal(exps, e => e.date === tStr),
+      sales: todaySales, expenses: todayExp, cogs: todayCogs,
       collected: _dayTotal(pays, p => p.date === tStr),
-      profit: txns.filter(t => _active(t) && t.date === tStr).reduce((s, t) => s + (t.grandTotal || 0), 0) - _dayTotal(exps, e => e.date === tStr),
+      profit: _r2(todaySales - todayCogs - todayExp),
       refunds: txns.filter(t => t.status === 'return' && t.date === tStr).reduce((s, t) => s + refundAbs(t), 0)
     },
     month: {
-      sales: txns.filter(t => _active(t) && (t.date || '').startsWith(mStr)).reduce((s, t) => s + (t.grandTotal || 0), 0),
-      expenses: _dayTotal(exps, e => (e.date || '').startsWith(mStr)),
+      sales: monthSales, expenses: monthExp, cogs: monthCogs,
       collected: _dayTotal(pays, p => (p.date || '').startsWith(mStr)),
-      profit: txns.filter(t => _active(t) && (t.date || '').startsWith(mStr)).reduce((s, t) => s + (t.grandTotal || 0), 0) - _dayTotal(exps, e => (e.date || '').startsWith(mStr)),
+      profit: _r2(monthSales - monthCogs - monthExp),
       refunds: txns.filter(t => t.status === 'return' && (t.date || '').startsWith(mStr)).reduce((s, t) => s + refundAbs(t), 0)
     },
     topItems: Object.values(topItems).sort((a, b) => b.amount - a.amount).slice(0, 5),
@@ -1425,7 +1607,7 @@ async function _apiCsv(query) {  const db = _db();
     });
   return { success: true, csv: '﻿' + L.join('\n') };
 }
-const EDITABLE_SETTINGS = ['shopName', 'shopAddress', 'shopContact', 'receiptFooter', 'receiptHeaderText', 'thermalHost', 'thermalPort', 'vatRate', 'pointsPerPeso'];
+const EDITABLE_SETTINGS = ['shopName', 'shopAddress', 'shopContact', 'receiptFooter', 'receiptHeaderText', 'cashierName', 'thermalMode', 'thermalHost', 'thermalPort', 'thermalBtAddr', 'thermalBtName', 'vatRate', 'pointsPerPeso'];
 async function _apiSettings(method, body) {
   const db = _db();
   if (method === 'GET') {
@@ -1433,7 +1615,10 @@ async function _apiSettings(method, body) {
     return {
       shopName: s.shopName || 'My Sari-Sari Store', shopContact: s.shopContact || '', shopAddress: s.shopAddress || '',
       currency: s.currency || '₱', receiptFooter: s.receiptFooter || '', receiptHeaderText: s.receiptHeaderText || '',
-      thermalHost: s.thermalHost || '', thermalPort: s.thermalPort || '9100', pointsPerPeso: parseFloat(s.pointsPerPeso) || 1,
+      cashierName: s.cashierName || '', thermalMode: s.thermalMode || 'wifi',
+      thermalHost: s.thermalHost || '', thermalPort: s.thermalPort || '9100',
+      thermalBtAddr: s.thermalBtAddr || '', thermalBtName: s.thermalBtName || '',
+      pointsPerPeso: parseFloat(s.pointsPerPeso) || 1,
       pettyCashBalance: parseFloat(s.pettyCashBalance) || 0, vatRate: parseFloat(s.vatRate) || 0
     };
   }
@@ -1489,23 +1674,41 @@ async function _apiPrint(body) {
   if (s.shopContact) lines.push({ t: 'center', text: 'Contact: ' + s.shopContact });
   lines.push({ t: 'divider' });
   lines.push({ t: 'center', bold: true, text: 'OFFICIAL RECEIPT' });
+  if (t.status === 'voided') lines.push({ t: 'center', bold: true, text: '** VOIDED **' });
+  if (t.status === 'return') lines.push({ t: 'center', bold: true, text: '** RETURN / REFUND **' });
   lines.push({ text: 'Invoice: ' + (t.invoiceNo || 'N/A') });
   lines.push({ text: 'Date: ' + (t.createdAt || t.date || '') });
   if (t.clientName && t.clientName !== 'Walk-in') lines.push({ text: 'Client: ' + t.clientName });
   lines.push({ t: 'divider' });
   _parseJson(t.items, []).forEach(item => {
-    const qt = parseFloat(item.qty) || 1;
-    const sub = qt * (item.unitCost || item.price || 0);
-    lines.push({ text: (item.description || item.name || 'Item') });
-    lines.push({ text: '  ' + qt + ' x ' + peso(item.unitCost || item.price) + '      ' + peso(sub) });
+    const qt = parseFloat((item.qty != null && item.qty !== '') ? item.qty : item.name) || 1;
+    const p = item.unitCost || item.price || 0;
+    const sub = Number(item.amount) || (qt * p);
+    const label = (item.description || item.name || 'Item') + (item.variantName ? ' (' + item.variantName + ')' : '');
+    lines.push({ text: label });
+    const intTxt = Number(item.intRate) > 0 ? ' +' + item.intRate + '%' : '';
+    lines.push({ text: '  ' + qt + ' x ' + peso(p) + intTxt + '   ' + peso(sub) });
   });
   lines.push({ t: 'divider' });
   lines.push({ text: 'Subtotal:             ' + peso(t.subtotal) });
   if (t.totalInterest > 0) lines.push({ text: 'Interest:             ' + peso(t.totalInterest) });
-  if (t.discount > 0) lines.push({ text: 'Discount:             -' + peso(t.discount) });
+  const scEx = Number(t.scDiscount) || 0;
+  const extraEx = Math.max(0, (Number(t.discount) || 0) - scEx);
+  if (scEx > 0) lines.push({ text: 'SC/PWD 20%:           -' + peso(scEx) });
+  if (extraEx > 0) lines.push({ text: 'Discount:             -' + peso(extraEx) });
+  if (Number(t.vatExclusive) > 0) {
+    lines.push({ text: 'VAT Excl:             ' + peso(t.vatExclusive) });
+    lines.push({ text: 'VAT (' + ((Number(t.vatRate) || 0) * 100).toFixed(0) + '%):          ' + peso(t.vatAmount) });
+  }
   lines.push({ bold: true, text: 'TOTAL:                ' + peso(t.grandTotal) });
+  const paidAmt = parseFloat(t.amountPaid) || 0;
+  if (t.balanceAdded && paidAmt > 0) {
+    lines.push({ text: 'Paid now:             ' + peso(paidAmt) });
+    lines.push({ text: 'Added to Bal:         ' + peso(Math.max(0, (t.grandTotal || 0) - paidAmt)) });
+  }
   lines.push({ t: 'divider' });
   lines.push({ text: 'Payment: ' + (t.paymentMethod || 'Cash') });
+  if (s.cashierName) lines.push({ text: 'Served by: ' + s.cashierName });
   lines.push({ t: 'spacer' });
   lines.push({ t: 'center', text: s.receiptFooter || 'Thank you for your patronage!' });
   lines.push({ t: 'spacer' });
@@ -1513,13 +1716,16 @@ async function _apiPrint(body) {
   if (typeof _printerFn !== 'function') {
     const e = _apiErr(502, 'Printer not configured on this phone'); e.json = { success: false, error: 'Printer not configured on this phone' }; throw e;
   }
-  const r = await _printerFn(lines, s.thermalHost || '', s.thermalPort || '9100');
+  const r = await _printerFn(lines, s.thermalHost || '', s.thermalPort || '9100', s);
   if (!r || !r.success) { const e = _apiErr(502, (r && r.error) || 'Print failed'); e.json = { success: false, error: (r && r.error) || 'Print failed' }; throw e; }
   await _audit('print', 'Mobile print ' + (t ? (t.invoiceNo || '') : 'statement') + ' (phone)');
   return { success: true };
 }
 async function _apiSms() {
-  const clients = await _db().all('SELECT * FROM clients', []);
+  const db = _db();
+  const s = await _settingsMap();
+  const shop = (s.shopName || '').trim() || 'your sari-sari store';
+  const clients = await db.all('SELECT * FROM clients', []);
   const today = _todayStr();
   const debtors = clients
     .filter(c => (c.balance || 0) > 0)
@@ -1528,7 +1734,7 @@ async function _apiSms() {
     .filter(c => c.phone)
     .map(c => ({
       name: c.name || '', phone: c.phone || '',
-      text: 'Hi ' + (c.name || '') + ', friendly reminder from ' + 'your sari-sari store' + ': your balance is ₱' + (Number(c.balance) || 0).toFixed(2) + (c.dueDate ? ' (due ' + c.dueDate + ')' : '') + '. Thank you!'
+      text: 'Hi ' + (c.name || '') + ', friendly reminder from ' + shop + ': your balance is ₱' + (Number(c.balance) || 0).toFixed(2) + (c.dueDate ? ' (due ' + c.dueDate + ')' : '') + '. Thank you!'
     }));
   void today;
   await _audit('sms', 'Reminder list built for ' + debtors.length + ' debtors (phone)');
@@ -1609,6 +1815,7 @@ async function localApi(method, rawPath, body) {
   if (head === 'version' && m === 'GET') return { v: _dataVersion };
   if (head === 'clients' && m === 'POST' && parts[1] === 'import') return _apiClientsImport(body);
   if (head === 'clients') return _apiClients(m, parts.slice(1), body);
+  if (head === 'inventory' && m === 'POST' && parts[1] === 'import') return _apiInventoryImport(body);
   if (head === 'inventory' && m === 'GET' && parts[1] === 'export.csv') return _apiCsvInventory();
   if (head === 'inventory') return _apiInventory(m, parts.slice(1), body, query);
   if (head === 'quick-items') return _apiQuick(m, parts.slice(1), body);

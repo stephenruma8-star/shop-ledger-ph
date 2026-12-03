@@ -4,6 +4,14 @@
 let stocktakeTouched = {};
 async function renderStocktake() {
   const v = document.getElementById('view');
+  if (phoneRole() === 'cashier') {
+    v.innerHTML = `<div class="glass-card rounded-2xl p-6 text-center mt-8 fade-in">
+      <div class="text-amber-400 mb-2 flex justify-center">${icon('lock', 28)}</div>
+      <div class="font-bold text-gray-100 text-sm mb-1">${esc(T('nav.owner_only'))}</div>
+      <p class="text-xs text-gray-400">Cashier accounts cannot submit inventory stocktake adjustments.</p>
+    </div>`;
+    return;
+  }
   if (!data.inventory.length) { v.innerHTML = skeleton(T('common.loading')); await loadAll(); }
   stocktakeTouched = {};
   v.innerHTML = `
@@ -18,7 +26,7 @@ async function renderStocktake() {
     <div class="grid gap-2.5 fade-in" id="st-grid">${stocktakeListHTML(data.inventory)}</div>
     <p class="text-[11px] text-gray-500 text-center mt-2 mb-2">${T('st.note')}</p>
     <div style="height:6rem"></div>
-    ${phoneRole() === 'cashier' ? '' : `<div id="st-save-bar" class="glass-card rounded-2xl px-3 pt-2.5 pb-3 fade-in" style="position:fixed;bottom:calc(4.4rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(29.5rem,calc(100% - 1.5rem));box-shadow:0 -8px 30px rgba(0,0,0,.5)"><button onclick="submitStocktake()" class="btn btn-primary btn-lg w-full"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><polyline points="20 6 9 17 4 12"/></svg>${T('st.save')}</button></div>`}`;
+    <div id="st-save-bar" class="glass-card rounded-2xl px-3 pt-2.5 pb-3 fade-in" style="position:fixed;bottom:calc(4.4rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(29.5rem,calc(100% - 1.5rem));box-shadow:0 -8px 30px rgba(0,0,0,.5)"><button onclick="submitStocktake()" class="btn btn-primary btn-lg w-full"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><polyline points="20 6 9 17 4 12"/></svg>${T('st.save')}</button></div>`;
 }
 function stocktakeCounted(item) {
   if (Object.prototype.hasOwnProperty.call(stocktakeTouched, item.id)) return stocktakeTouched[item.id];
@@ -39,14 +47,14 @@ function stocktakeListHTML(items) {
       <button onclick="photoForItem(${jsArg(i.id)})" title="${esc(T('photo.take'))}" class="btn btn-ghost btn-sm px-2 shrink-0">${icon('camera', 14)}</button>
       <div class="flex items-center gap-1 shrink-0">
         <button onclick='stocktakeStep(${jsArg(i.id)},-1)' class="w-8 h-8 rounded-lg font-bold text-gray-200" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">−</button>
-        <span id="st-c-${esc(String(i.id))}" class="w-9 text-center text-sm font-bold text-gray-100 num">${counted}</span>
+        <input id="st-c-${esc(String(i.id))}" type="number" min="0" max="999999" inputmode="numeric" value="${counted}" oninput="stocktakeInput(${jsArg(i.id)}, this.value)" class="w-12 text-center text-sm font-bold text-gray-100 num rounded-lg py-1 bg-white/5 border border-white/10 outline-none focus:border-blue-500" />
         <button onclick='stocktakeStep(${jsArg(i.id)},1)' class="w-8 h-8 rounded-lg font-bold text-gray-200" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">+</button>
       </div>
       <span id="st-d-${esc(String(i.id))}" class="text-[11px] font-bold num w-12 text-right ${diff === 0 ? 'text-gray-500' : diff > 0 ? 'text-green-400' : 'text-red-400'}">${diff === 0 ? '—' : (diff > 0 ? '+' : '') + diff}</span>
     </div>`;
   }).join('');
 }
-function stocktakePaint(id) {
+function stocktakePaint(id, fromInput) {
   try {
     const item = (data.inventory || []).find(i => i.id === id);
     if (!item) return;
@@ -54,7 +62,10 @@ function stocktakePaint(id) {
     const counted = stocktakeCounted(item);
     const diff = counted - sys;
     const c = document.getElementById('st-c-' + id);
-    if (c) c.textContent = counted;
+    if (c) {
+      if (!fromInput || (typeof document !== 'undefined' && document.activeElement !== c)) c.value = String(counted);
+      if (c.tagName !== 'INPUT') c.textContent = String(counted);
+    }
     const d = document.getElementById('st-d-' + id);
     if (d) {
       d.textContent = diff === 0 ? '—' : (diff > 0 ? '+' : '') + diff;
@@ -69,7 +80,7 @@ function stocktakeStep(id, d) {
   if (!item) return;
   stocktakeTouched[id] = Math.max(0, stocktakeCounted(item) + d);
   feelAdd();
-  stocktakePaint(id);
+  stocktakePaint(id, false);
 }
 function stocktakeInput(id, val) {
   const item = (data.inventory || []).find(i => i.id === id);
@@ -77,7 +88,7 @@ function stocktakeInput(id, val) {
   const n = parseInt(val, 10);
   if (isNaN(n) || n < 0) return;
   stocktakeTouched[id] = Math.min(999999, n);
-  stocktakePaint(id);
+  stocktakePaint(id, true);
 }
 function filterStocktake(q) {
   q = (q || '').toLowerCase();
@@ -88,28 +99,28 @@ async function submitStocktake() {
   if (phoneRole() === 'cashier') return toast(T('nav.owner_only'), 'err');
   if (!takeSubmitLock('stocktake')) return;
   try {
-  const changes = Object.keys(stocktakeTouched).map(k => {
-    const item = (data.inventory || []).find(i => String(i.id) === String(k));
-    if (!item) return null;
-    const counted = stocktakeTouched[k];
-    if (counted === (item.stock || 0)) return null;
-    return { id: item.id, name: item.name, stock: counted };
-  }).filter(Boolean);
-  if (!changes.length) { toast(T('st.no_diff'), 'info'); return; }
-  let okCount = 0;
-  const errors = [];
-  for (const c of changes) {
-    try {
-      await apiPost('/api/inventory/adjust', { id: c.id, stock: c.stock });
-      okCount++;
-    } catch (e) { errors.push(c.name + ': ' + e.message); }
-  }
-  stocktakeTouched = {};
-  if (okCount) feelSale();
-  else feelErr();
-  toast(okCount ? (okCount === 1 ? T('st.saved_one') : T('st.saved_many', { n: okCount })) : T('st.none'), okCount ? 'ok' : 'err');
-  if (errors.length) toast(errors.slice(0, 2).join('; ') + (errors.length > 2 ? ` (+${errors.length - 2} ${T('st.more')})` : ''), 'err');
-  await refreshAll();
-  if (currentView === 'stocktake') renderStocktake();
+    const changes = Object.keys(stocktakeTouched).map(k => {
+      const item = (data.inventory || []).find(i => String(i.id) === String(k));
+      if (!item) return null;
+      const counted = stocktakeTouched[k];
+      if (counted === (item.stock || 0)) return null;
+      return { id: item.id, name: item.name, stock: counted };
+    }).filter(Boolean);
+    if (!changes.length) { toast(T('st.no_diff'), 'info'); return; }
+    let okCount = 0;
+    const errors = [];
+    for (const c of changes) {
+      try {
+        await apiPost('/api/inventory/adjust', { id: c.id, stock: c.stock });
+        okCount++;
+      } catch (e) { errors.push(c.name + ': ' + e.message); }
+    }
+    stocktakeTouched = {};
+    if (okCount) feelSale();
+    else feelErr();
+    toast(okCount ? (okCount === 1 ? T('st.saved_one') : T('st.saved_many', { n: okCount })) : T('st.none'), okCount ? 'ok' : 'err');
+    if (errors.length) toast(errors.slice(0, 2).join('; ') + (errors.length > 2 ? ` (+${errors.length - 2} ${T('st.more')})` : ''), 'err');
+    await refreshAll();
+    if (currentView === 'stocktake') renderStocktake();
   } finally { releaseSubmitLock('stocktake'); }
 }

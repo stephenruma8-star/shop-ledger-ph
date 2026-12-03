@@ -1,11 +1,23 @@
 // ---------- QUICK SALE ----------
+let qSelVariant = null;
+function quickUnitPrice(item, vName) {
+  if (!item) return 0;
+  const vs = Array.isArray(item.variants) ? item.variants : [];
+  const vn = vName || (vs.length ? vs[0].name : null);
+  const v = vn ? vs.find(x => x.name === vn) : null;
+  if (v && Number(v.price) > 0) return Number(v.price);
+  return Number(item.price || 0);
+}
 function openQuick(id, idx) {
   const item = itemById(id);
   if (!item) { toast(T('quick.not_found'), 'err'); return; }
   const stock = item.stock || 0;
   if (stock <= 0) { toast(T('home.out'), 'err'); return; }
+  const vs = Array.isArray(item.variants) ? item.variants : [];
   const existing = cart.find(c => c.invId === id);
+  qSelVariant = (existing && existing.variantName) || (vs.length ? vs[0].name : null);
   qStepQty = existing ? existing.qty : 1;
+  const unit = quickUnitPrice(item, qSelVariant);
   document.getElementById('modal-root').innerHTML = `
     <div class="fixed inset-0 bg-black/70 z-[45] flex items-end sm:items-center justify-center fade-in" onclick="if(event.target===this)closeQuick()">
       <div class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 pb-6 slide-up" style="background:rgba(15,23,42,.97);border:1px solid rgba(255,255,255,.09);border-bottom:none;box-shadow:0 -12px 40px rgba(0,0,0,.5);max-height:94vh;max-height:94dvh;overflow-y:auto" onclick="event.stopPropagation()">
@@ -21,10 +33,16 @@ function openQuick(id, idx) {
           <div class="w-16 h-16 rounded-xl overflow-hidden bg-gray-800 flex items-center justify-center shrink-0 border border-white/10">${itemImage(item) ? '<img src="' + itemImage(item) + '" alt="" class="w-full h-full object-cover" />' : '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>'}</div>
           <div class="flex-1 min-w-0">
             <div class="font-bold text-gray-100 truncate">${esc(item.name)}</div>
-            <div class="text-green-400 font-bold text-lg num">${peso(item.price)}</div>
+            <div id="q-price" class="text-green-400 font-bold text-lg num">${peso(unit)}</div>
             <div class="text-[11px] ${stock <= (item.lowStock || 5) ? 'text-amber-400' : 'text-gray-500'}">${T('cat.in_stock', { n: stock })}</div>
           </div>
         </div>
+        ${vs.length ? `<div class="mt-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Variant</div>
+          <div class="flex flex-wrap gap-1.5" id="q-variants">
+            ${vs.map(v => `<button type="button" onclick="pickQuickVariant(${jsArg(id)}, ${jsArg(v.name)})" data-vn="${escAttr(v.name)}" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold ${qSelVariant === v.name ? 'bg-blue-600 text-white' : 'bg-white/5 border border-white/10 text-gray-300'}">${esc(v.name)}${Number(v.price) > 0 ? ' · ' + peso(v.price) : ''} (${v.stock ?? 0})</button>`).join('')}
+          </div>
+        </div>` : ''}
         <div class="flex items-center justify-between mt-5">
           <div class="flex items-center gap-1">
             <button onclick="quickStep(-1, ${id})" class="w-11 h-11 rounded-xl text-xl font-bold text-gray-100" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">−</button>
@@ -33,7 +51,7 @@ function openQuick(id, idx) {
           </div>
           <div class="text-right">
             <div class="text-[11px] text-gray-500">${T('quick.subtotal')}</div>
-            <div class="text-xl font-bold text-green-400 num" id="q-sub">${peso(item.price * qStepQty)}</div>
+            <div class="text-xl font-bold text-green-400 num" id="q-sub">${peso(unit * qStepQty)}</div>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-5">
@@ -43,29 +61,44 @@ function openQuick(id, idx) {
       </div>
     </div>`;
 }
+function pickQuickVariant(id, name) {
+  const item = itemById(id);
+  if (!item) return;
+  qSelVariant = name;
+  const unit = quickUnitPrice(item, qSelVariant);
+  const pEl = document.getElementById('q-price'); if (pEl) pEl.textContent = peso(unit);
+  const sEl = document.getElementById('q-sub'); if (sEl) sEl.textContent = peso(unit * (qStepQty || 1));
+  document.querySelectorAll('#q-variants button').forEach(btn => {
+    const active = btn.getAttribute('data-vn') === name;
+    btn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold ' + (active ? 'bg-blue-600 text-white' : 'bg-white/5 border border-white/10 text-gray-300');
+  });
+}
 function quickStep(delta, id) {
   const item = itemById(id);
   if (!item) return;
   const max = item.stock || 0;
   qStepQty = Math.max(1, Math.min((qStepQty || 1) + delta, Math.max(1, max)));
+  const unit = quickUnitPrice(item, qSelVariant);
   const q = document.getElementById('q-qty'); if (q) q.textContent = qStepQty;
-  const s = document.getElementById('q-sub'); if (s) s.textContent = peso(item.price * qStepQty);
+  const s = document.getElementById('q-sub'); if (s) s.textContent = peso(unit * qStepQty);
 }
-function closeQuick() { document.getElementById('modal-root').innerHTML = ''; qStepQty = 1; }
+function closeQuick() { document.getElementById('modal-root').innerHTML = ''; qStepQty = 1; qSelVariant = null; }
 function quickAdd(id) {
   const item = itemById(id);
   if (!item) return;
   if ((item.stock || 0) <= 0) { feelErr(); toast(T('sale.oos_item', { name: item.name }), 'err'); return; }
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
-  // Cap against what is still unsold in the cart, not just the shelf count.
   const remaining = cartStockCap(item.id) - cartQtyOf(item.id);
   const qty = Math.max(1, Math.min(qStepQty || 1, remaining));
-  const existing = cart.find(c => c.invId === id);
+  const vs = Array.isArray(item.variants) ? item.variants : [];
+  const vn = qSelVariant || (vs.length ? vs[0].name : null);
+  const unit = quickUnitPrice(item, vn);
+  const existing = cart.find(c => c.invId === id && (c.variantName || null) === (vn || null));
   if (existing) existing.qty += qty;
-  else cartAdd({ invId: id, name: item.name, qty, price: item.price });
+  else cartAdd({ invId: id, name: item.name, qty, price: unit, variantName: vn });
   closeQuick();
   updateCartUI();
-  toast(T('quick.added_cart', { name: item.name, qty: existing ? existing.qty : qty }), 'ok');
+  toast(T('quick.added_cart', { name: item.name + (vn ? ' (' + vn + ')' : ''), qty: existing ? existing.qty : qty }), 'ok');
 }
 async function quickSell(id) {
   const item = itemById(id);
@@ -76,10 +109,12 @@ async function quickSell(id) {
   if (!takeSubmitLock('quick')) return;
   try {
     const vs = (item.variants || []);
+    const vn = qSelVariant || (vs.length ? vs[0].name : null);
+    const unit = quickUnitPrice(item, vn);
     const r = await apiPost('/api/sales', {
       clientId: null, items: [{ name: String(qty), description: item.name, qty,
-        unitCost: item.price, intRate: 0, invId: id,
-        variantName: vs.length ? vs[0].name : null }],
+        unitCost: unit, intRate: 0, invId: id,
+        variantName: vn }],
       paymentMethod: 'Cash', discount: 0
     });
     closeQuick();
@@ -89,4 +124,3 @@ async function quickSell(id) {
   } catch (e) { feelErr(); toast(T('sale.fail_generic', { msg: e.message }), 'err'); }
   finally { releaseSubmitLock('quick'); }
 }
-

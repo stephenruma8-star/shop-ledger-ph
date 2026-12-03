@@ -1,15 +1,69 @@
 // ---------- phone lock (PIN) ----------
 // Optional device-local PIN: gates this phone behind a short code, auto-locks
-// after 5 idle minutes. Honest scope: stops casual access (family, customers,
-// finders) — NOT vault-grade, since the token lives in this browser's storage.
-// Lost phone? Revoke it on the desktop (Sidebar → Mobile Access).
+// after 5 idle minutes. Supports salted iterated hashing, brute-force lockout,
+// optional biometrics, and (in standalone) an optional Cashier PIN.
 const PIN_AUTOLOCK_MS = 5 * 60 * 1000;
+const PIN_HASH_ITER = 400;
 let pinTimer = null;
 let pinWatchOn = false;
 function pinHashGet() { try { return localStorage.getItem('slpPinHash') || ''; } catch (e) { return ''; } }
+function cashierPinHashGet() { try { return localStorage.getItem('slpCashierPinHash') || ''; } catch (e) { return ''; } }
 function pinSessionOk() { try { return sessionStorage.getItem('slpUnlocked') === '1'; } catch (e) { return false; } }
 function pinSessionSet(v) { try { v ? sessionStorage.setItem('slpUnlocked', '1') : sessionStorage.removeItem('slpUnlocked'); } catch (e) {} }
 function pinDeviceName() { try { return localStorage.getItem('slpDeviceName') || ''; } catch (e) { return ''; } }
+function pinLockStatus() {
+  try {
+    const fails = parseInt(localStorage.getItem('slpPinFails') || '0', 10) || 0;
+    const until = parseInt(localStorage.getItem('slpPinLockUntil') || '0', 10) || 0;
+    const rem = Math.max(0, until - Date.now());
+    return { fails, lockUntil: until, waitSec: rem > 0 ? Math.ceil(rem / 1000) : 0 };
+  } catch (e) { return { fails: 0, lockUntil: 0, waitSec: 0 }; }
+}
+function recordPinFail() {
+  try {
+    const fails = (parseInt(localStorage.getItem('slpPinFails') || '0', 10) || 0) + 1;
+    localStorage.setItem('slpPinFails', String(fails));
+    if (fails >= 5) {
+      const secs = Math.min(300, 30 * Math.pow(2, fails - 5));
+      localStorage.setItem('slpPinLockUntil', String(Date.now() + secs * 1000));
+    }
+  } catch (e) {}
+  return pinLockStatus();
+}
+function clearPinFails() {
+  try { localStorage.removeItem('slpPinFails'); localStorage.removeItem('slpPinLockUntil'); } catch (e) {}
+}
+function randomPinSalt() {
+  try {
+    const a = new Uint8Array(8);
+    window.crypto.getRandomValues(a);
+    return Array.from(a).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return String(Date.now().toString(16)) + Math.random().toString(16).slice(2, 10); }
+}
+async function hashPin(pin, salt) {
+  const s = salt || randomPinSalt();
+  let acc = s + ':' + pin;
+  for (let i = 0; i < PIN_HASH_ITER; i++) {
+    acc = sha256fallback(unescape(encodeURIComponent(acc + ':' + s + ':' + i)));
+  }
+  return 'v2:' + s + ':' + acc;
+}
+async function verifyPinStored(pin, stored) {
+  if (!stored) return { match: false, upgrade: false };
+  if (stored.startsWith('v2:')) {
+    const parts = stored.split(':');
+    if (parts.length !== 3) return { match: false, upgrade: false };
+    const h = await hashPin(pin, parts[1]);
+    return { match: h === stored, upgrade: false };
+  }
+  const legacy = await sha256hex('slp-pin:' + pin);
+  return { match: !!legacy && legacy === stored, upgrade: !!legacy && legacy === stored };
+}
+function standaloneRoleSet(role) {
+  if (typeof IS_STANDALONE === 'undefined' || !IS_STANDALONE) return;
+  try { localStorage.setItem('slpStandaloneRole', role === 'cashier' ? 'cashier' : 'owner'); } catch (e) {}
+  try { if (typeof applyRoleGating === 'function') applyRoleGating(); } catch (e) {}
+}
 function sha256fallback(bin) {
   // Compact SHA-256 for plain-http LAN where crypto.subtle is unavailable.
   // Input must be a binary string (caller UTF-8 encodes first).
@@ -81,13 +135,15 @@ function renderPinLock(atBoot, notice) {
   try { const old = document.getElementById('pin-lock'); if (old) old.remove(); } catch (e) {}
   const ls = document.getElementById('loading-screen');
   if (ls) ls.classList.add('hidden');
+  const lk = pinLockStatus();
+  const lockNote = lk.waitSec > 0 ? ('Too many attempts — wait ' + lk.waitSec + 's') : notice;
   const ov = document.createElement('div');
   ov.id = 'pin-lock';
   ov.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0f172a,#1e3a5f 55%,#1d4ed8);padding:1rem;';
   ov.innerHTML = `
     <div class="glass-card rounded-2xl p-6 w-full max-w-xs text-center fade-in">
       <div class="text-lg font-bold text-gray-100 mb-1">${T('lock.title')}</div>
-      ${notice ? `<p class="text-xs text-amber-400 mb-3">${esc(notice)}</p>` : `<p class="text-xs text-gray-400 mb-3">${T('lock.sub')}</p>`}
+      ${lockNote ? `<p class="text-xs text-amber-400 mb-3">${esc(lockNote)}</p>` : `<p class="text-xs text-gray-400 mb-3">${T('lock.sub')}</p>`}
       <input id="pin-unlock" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••" class="w-40 mx-auto text-center text-2xl font-mono font-bold tracking-[0.3em] px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-100 outline-none focus:border-blue-500 mb-2" />
       <p id="pin-unlock-error" class="hidden text-xs text-red-400 mb-2"></p>
       <button onclick="unlockPhone(${atBoot ? 'true' : 'false'})" class="w-full py-3 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-500">${T('lock.unlock')}</button>
@@ -102,9 +158,6 @@ function renderPinLock(atBoot, notice) {
   }
   fillBioUnlock(atBoot);
 }
-// Fingerprint/face unlock: convenience layer over the PIN (which stays as
-// the fallback). Only offered when enabled in Settings and the device
-// actually supports it — otherwise this is a silent no-op.
 let bioCache = null;
 async function bioAvailable() {
   if (bioCache !== null) return bioCache;
@@ -134,7 +187,10 @@ async function unlockPhoneBio(atBoot) {
     const B = nativePlugin('NativeBiometric');
     if (!B || typeof B.verifyIdentity !== 'function') return;
     await B.verifyIdentity({ title: 'Shop Ledger PH' });
+    clearPinFails();
+    standaloneRoleSet('owner');
     finishPhoneUnlock(atBoot);
+    if (!atBoot && typeof showView === 'function') showView(currentView || 'home');
   } catch (e) { /* cancelled or failed: stay on the PIN screen */ }
 }
 function finishPhoneUnlock(atBoot) {
@@ -148,15 +204,42 @@ function finishPhoneUnlock(atBoot) {
 async function unlockPhone(atBoot) {
   const inp = document.getElementById('pin-unlock');
   const err = document.getElementById('pin-unlock-error');
+  const showErr = (m) => { if (err) { err.textContent = m; err.classList.remove('hidden'); } feelErr(); };
+  const lk = pinLockStatus();
+  if (lk.waitSec > 0) { showErr('Too many attempts — wait ' + lk.waitSec + 's'); return; }
   const val = ((inp && inp.value) || '').replace(/\D/g, '');
-  const h = await sha256hex('slp-pin:' + val);
-  if (h && h === pinHashGet()) {
+  if (!val) { showErr(T('lock.wrong')); return; }
+  const ownerRes = await verifyPinStored(val, pinHashGet());
+  if (ownerRes.match) {
+    if (ownerRes.upgrade) {
+      try { localStorage.setItem('slpPinHash', await hashPin(val)); } catch (e) {}
+    }
+    clearPinFails();
+    const prevRole = typeof phoneRole === 'function' ? phoneRole() : 'owner';
+    standaloneRoleSet('owner');
     finishPhoneUnlock(atBoot);
-  } else if (err) { err.textContent = T('lock.wrong'); err.classList.remove('hidden'); }
+    if (!atBoot && prevRole !== 'owner' && typeof showView === 'function') showView(currentView || 'home');
+    return;
+  }
+  if (typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) {
+    const cashStored = cashierPinHashGet();
+    const cashRes = await verifyPinStored(val, cashStored);
+    if (cashRes.match) {
+      if (cashRes.upgrade) {
+        try { localStorage.setItem('slpCashierPinHash', await hashPin(val)); } catch (e) {}
+      }
+      clearPinFails();
+      standaloneRoleSet('cashier');
+      finishPhoneUnlock(atBoot);
+      if (!atBoot && typeof showView === 'function') showView('home');
+      return;
+    }
+  }
+  const st = recordPinFail();
+  showErr(st.waitSec > 0 ? ('Too many attempts — locked for ' + st.waitSec + 's') : T('lock.wrong'));
 }
 // Forgot-PIN recovery (standalone only): prove ownership with a backup file
 // (+ its password), then the ledger is restored and the old PIN is cleared.
-// No backup + no password = no way back, by design (a thief has neither).
 function renderPinRecovery(atBoot) {
   const ov = document.getElementById('pin-lock');
   if (!ov) return;
@@ -190,7 +273,9 @@ async function recoverFromBackup(atBoot) {
     }
     const r = await apiPost('/api/backup/import', { backup: inner });
     if (!r || !r.success) throw new Error('Restore rejected the file');
-    try { localStorage.removeItem('slpPinHash'); } catch (e) {}
+    try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+    clearPinFails();
+    standaloneRoleSet('owner');
     pinSessionSet(true);
     try { const ov = document.getElementById('pin-lock'); if (ov) ov.remove(); } catch (e) {}
     feelOk();
@@ -201,7 +286,8 @@ async function recoverFromBackup(atBoot) {
   } catch (e) { fail(e.message === 'Wrong backup password' ? e.message : 'Restore failed: ' + e.message); }
   finally { releaseSubmitLock('pinrec'); }
 }
-function pinMsg(t, isErr) {  const el = document.getElementById('pin-msg');
+function pinMsg(t, isErr) {
+  const el = document.getElementById('pin-msg');
   if (el) {
     el.textContent = t;
     el.classList.remove('hidden');
@@ -210,24 +296,47 @@ function pinMsg(t, isErr) {  const el = document.getElementById('pin-msg');
   } else toast(t, isErr ? 'err' : 'ok');
 }
 async function setupPhonePin() {
+  if (typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE && phoneRole() === 'cashier') { toast(T('nav.owner_only'), 'err'); return; }
   const a = ((document.getElementById('pin-new') || {}).value || '').replace(/\D/g, '');
   const b = ((document.getElementById('pin-confirm') || {}).value || '').replace(/\D/g, '');
   if (a.length < 4) { pinMsg(T('pin.need4'), true); return; }
   if (a !== b) { pinMsg(T('pin.mismatch'), true); return; }
-  const h = await sha256hex('slp-pin:' + a);
+  const h = await hashPin(a);
   if (!h) { pinMsg(T('pin.save_fail'), true); return; }
   try { localStorage.setItem('slpPinHash', h); } catch (e) { pinMsg(T('pin.save_fail'), true); return; }
+  clearPinFails();
   pinSessionSet(true); watchPinActivity(); armAutoLock();
   toast(T('pin.on'), 'ok');
   updatePinRow();
+  if (typeof updateBioRow === 'function') updateBioRow();
 }
 async function removePhonePin() {
+  if (typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE && phoneRole() === 'cashier') { toast(T('nav.owner_only'), 'err'); return; }
   const cur = ((document.getElementById('pin-current') || {}).value || '').replace(/\D/g, '');
-  if ((await sha256hex('slp-pin:' + cur)) !== pinHashGet()) { pinMsg(T('lock.wrong'), true); return; }
-  try { localStorage.removeItem('slpPinHash'); } catch (e) {}
+  const chk = await verifyPinStored(cur, pinHashGet());
+  if (!chk.match) { pinMsg(T('lock.wrong'), true); return; }
+  try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+  clearPinFails();
   pinSessionSet(false);
   try { if (pinTimer) { clearTimeout(pinTimer); pinTimer = null; } } catch (e) {}
   toast(T('pin.off'), 'ok');
+  updatePinRow();
+}
+async function setupCashierPin() {
+  if (phoneRole() === 'cashier') { toast(T('nav.owner_only'), 'err'); return; }
+  const a = ((document.getElementById('cpin-new') || {}).value || '').replace(/\D/g, '');
+  if (a.length < 4) { pinMsg(T('pin.need4'), true); return; }
+  const ownerChk = await verifyPinStored(a, pinHashGet());
+  if (ownerChk.match) { pinMsg('Cashier PIN must differ from Owner PIN', true); return; }
+  const h = await hashPin(a);
+  try { localStorage.setItem('slpCashierPinHash', h); } catch (e) { pinMsg(T('pin.save_fail'), true); return; }
+  toast('Cashier PIN active', 'ok');
+  updatePinRow();
+}
+function removeCashierPin() {
+  if (phoneRole() === 'cashier') { toast(T('nav.owner_only'), 'err'); return; }
+  try { localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+  toast('Cashier PIN removed', 'ok');
   updatePinRow();
 }
 function disconnectPhone() {
@@ -239,18 +348,36 @@ function disconnectPhone() {
 }
 function updatePinRow() {
   const box = document.getElementById('pin-row');
-  if (!box) return;  const has = !!pinHashGet();
+  if (!box) return;
+  const has = !!pinHashGet();
   const dev = pinDeviceName();
+  const isStand = typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE;
+  const isCash = phoneRole() === 'cashier';
+  const hasCashPin = isStand && !!cashierPinHashGet();
+  if (isStand && isCash) {
+    box.innerHTML = `
+      <div class="text-[11px] text-amber-300 mb-2">Cashier mode active — reports, expenses, and destructive edits are locked.</div>
+      <div class="flex gap-2">
+        <button onclick="lockPhoneNow('Enter Owner PIN to switch')" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-500">Switch to Owner (PIN)</button>
+      </div>`;
+    return;
+  }
   box.innerHTML = has ? `
       <div class="text-[11px] text-gray-500 mb-2">${esc(T('set.pin_locked_head', { dev: dev ? ' (' + dev + ')' : '' }))}</div>
       <div class="flex gap-2">
         <button onclick="lockPhoneNow()" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-500">${T('set.pin_locknow')}</button>
-        ${(typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) ? '' : `<button onclick="disconnectPhone()" class="flex-1 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-200 text-sm font-semibold">${T('set.pin_disconnect')}</button>`}
+        ${isStand ? '' : `<button onclick="disconnectPhone()" class="flex-1 py-2.5 rounded-xl bg-white/5 border border-white/10 text-gray-200 text-sm font-semibold">${T('set.pin_disconnect')}</button>`}
       </div>
       <div class="flex gap-2 mt-2">
         <input id="pin-current" inputmode="numeric" maxlength="8" placeholder="${esc(T('set.pin_current_ph'))}" class="flex-1 min-w-0 text-center text-sm px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-100 outline-none focus:border-blue-500" />
         <button onclick="removePhonePin()" class="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-200 text-sm">${T('set.pin_remove')}</button>
       </div>
+      ${isStand ? `<div class="border-t border-white/10 pt-2.5 mt-3">
+        <div class="text-[11px] text-gray-400 mb-1.5">Cashier PIN (optional counter-only access on this phone)</div>
+        ${hasCashPin
+          ? `<div class="flex items-center justify-between gap-2"><span class="text-xs text-green-400">Cashier PIN active</span><button onclick="removeCashierPin()" class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-gray-200 text-xs">Remove Cashier PIN</button></div>`
+          : `<div class="flex gap-2"><input id="cpin-new" inputmode="numeric" maxlength="8" placeholder="4+ digit cashier PIN" class="flex-1 min-w-0 text-center text-sm px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-100 outline-none focus:border-blue-500" /><button onclick="setupCashierPin()" class="px-3 py-2 rounded-xl bg-white/10 text-gray-100 text-xs font-semibold">Set</button></div>`}
+      </div>` : ''}
       <p id="pin-msg" class="hidden text-[11px] mt-2"></p>`
     : `
       <div class="text-[11px] text-gray-500 mb-2">${esc(T('set.pin_lock_this', { dev: dev ? ' (' + dev + ')' : '' }))}</div>
@@ -260,7 +387,7 @@ function updatePinRow() {
       </div>
       <button onclick="setupPhonePin()" class="w-full mt-2 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-500">${T('set.pin_set')}</button>
       <p id="pin-msg" class="hidden text-[11px] mt-2"></p>
-      ${(typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) ? '' : `<button onclick="disconnectPhone()" class="w-full mt-2 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-xs">${T('set.pin_disconnect_phone')}</button>`}`;
+      ${isStand ? '' : `<button onclick="disconnectPhone()" class="w-full mt-2 py-2 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-xs">${T('set.pin_disconnect_phone')}</button>`}`;
 }
 async function setPhoneBio(on) {
   if (on) {

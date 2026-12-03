@@ -1,28 +1,75 @@
 // ---------- TRANSACTIONS ----------
+let txnStatusFilter = 'all';
+let txnDateFilter = 'all';
+let txnLimit = 100;
+let txnHasMore = true;
+function txnFilteredList(q) {
+  const query = (q == null ? ((document.getElementById('txn-search') || {}).value || '') : q).trim().toLowerCase();
+  const today = phoneToday();
+  const month = today.slice(0, 7);
+  return (data.transactions || []).filter(t => {
+    const st = t.status || '';
+    const isCredit = st === 'pending' && t.paymentMethod && t.paymentMethod !== 'Cash';
+    if (txnStatusFilter === 'paid' && (isCredit || st === 'voided' || st === 'return' || st === 'interest')) return false;
+    if (txnStatusFilter === 'credit' && !isCredit) return false;
+    if (txnStatusFilter === 'voided' && st !== 'voided') return false;
+    if (txnStatusFilter === 'return' && st !== 'return') return false;
+    const td = String(t.date || t.createdAt || '').slice(0, 10);
+    if (txnDateFilter === 'today' && td !== today) return false;
+    if (txnDateFilter === 'month' && !td.startsWith(month)) return false;
+    if (!query) return true;
+    const hay = ((t.invoiceNo || '') + ' ' + (t.clientName || '') + ' ' + (t.itemNames || '') + ' ' + (t.paymentMethod || '') + ' ' + st).toLowerCase();
+    return hay.includes(query);
+  });
+}
+function setTxnStatusFilter(f) { txnStatusFilter = f || 'all'; renderTransactions(); }
+function setTxnDateFilter(f) { txnDateFilter = f || 'all'; renderTransactions(); }
+async function loadMoreTransactions() {
+  const nextOff = (data.transactions || []).length;
+  try {
+    const more = await apiGet('/api/transactions?limit=100&offset=' + nextOff);
+    if (!Array.isArray(more) || !more.length) { txnHasMore = false; renderTransactions(); return; }
+    const seen = new Set((data.transactions || []).map(x => String(x.id || x.invoiceNo)));
+    for (const row of more) {
+      const k = String(row.id || row.invoiceNo);
+      if (!seen.has(k)) { seen.add(k); data.transactions.push(row); }
+    }
+    txnHasMore = more.length >= 100;
+    txnLimit = data.transactions.length;
+    renderTransactions();
+  } catch (e) { toast(T('txn.load_fail', { msg: e.message }), 'err'); }
+}
 async function renderTransactions() {
   const v = document.getElementById('view');
   if (!data.transactions.length) { v.innerHTML = skeleton(T('common.loading')); await loadAll(); }
-  // Voided sales and interest postings are not sales; leave them out of the
-  // headline total so it matches what the shop actually rang up.
+  txnHasMore = (data.transactions || []).length >= Math.min(100, txnLimit);
+  const keepQ = (document.getElementById('txn-search') || {}).value || '';
   const total = data.transactions.reduce((s, t) => (t.status === 'voided' || t.status === 'interest') ? s : s + (t.grandTotal || 0), 0);
+  const statusBtns = [
+    ['all', 'All'], ['paid', 'Paid'], ['credit', 'Credit'], ['return', 'Returns'], ['voided', 'Voided']
+  ].map(([k, lbl]) => `<button onclick="setTxnStatusFilter('${k}')" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold ${txnStatusFilter === k ? 'bg-blue-600 text-white' : 'bg-white/5 text-gray-300 border border-white/10'}">${lbl}</button>`).join('');
+  const dateBtns = [
+    ['all', 'All dates'], ['today', 'Today'], ['month', 'This month']
+  ].map(([k, lbl]) => `<button onclick="setTxnDateFilter('${k}')" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold ${txnDateFilter === k ? 'bg-indigo-600 text-white' : 'bg-white/5 text-gray-300 border border-white/10'}">${lbl}</button>`).join('');
+  const list = txnFilteredList(keepQ);
   v.innerHTML = `
     <div class="flex items-center justify-between gap-2 mb-3 fade-in">
       <h2 class="card-title text-base"><span class="icon-tile bg-blue-500/15 text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>${T('view.transactions.title')}</h2>
       <span class="chip chip-blue">${peso(total)} ${T('txn.total_word')}</span>
     </div>
-    <div class="relative mb-3 fade-in">
+    <div class="relative mb-2 fade-in">
       <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="txn-search" type="text" placeholder="Invoice, client, or item…" oninput="filterTransactions(this.value)" autocomplete="off" class="inp pl-10" />
+      <input id="txn-search" type="text" value="${escAttr(keepQ)}" placeholder="Invoice, client, or item…" oninput="filterTransactions(this.value)" autocomplete="off" class="inp pl-10" />
     </div>
-    <div class="grid gap-2.5 md:grid-cols-2 fade-in" id="txn-grid">${txnListHTML(data.transactions)}</div>`;
+    <div class="flex gap-1.5 mb-2 overflow-x-auto fade-in" style="scrollbar-width:none">${statusBtns}</div>
+    <div class="flex gap-1.5 mb-3 overflow-x-auto fade-in" style="scrollbar-width:none">${dateBtns}</div>
+    <div class="grid gap-2.5 md:grid-cols-2 fade-in" id="txn-grid">${txnListHTML(list)}</div>
+    ${txnHasMore && (data.transactions || []).length >= 100 ? `<button onclick="loadMoreTransactions()" class="btn btn-ghost w-full mt-3">Load older transactions</button>` : ''}`;
 }
 function txnListHTML(items) {
   if (!(items || []).length) return `<div class="text-center text-gray-500 py-10 fade-in md:col-span-2"><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="mx-auto mb-2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><p class="text-sm">No sales found.</p></div>`;
   return items.map(t => {
     const st = t.status || '';
-    // "pending" is the app's default for every sale with a total; it only
-    // means utang when the sale actually added to a client's balance (the
-    // same rule the desktop uses: non-cash sales add to the balance).
     const isCredit = st === 'pending' && t.paymentMethod && t.paymentMethod !== 'Cash';
     const chipCls = st === 'return' || st === 'voided' ? 'chip-red'
       : st === 'interest' ? 'chip-blue'
@@ -36,6 +83,7 @@ function txnListHTML(items) {
           <div class="flex-1 min-w-0">
             <div class="font-semibold text-sm text-gray-200 truncate">${esc(t.clientName || 'Walk-in')}</div>
             <div class="text-[11px] text-gray-500 truncate">${esc(t.invoiceNo || '')} · ${fmtDate(t.date)} · ${esc(t.paymentMethod || 'Cash')}${t.items ? ' · ' + t.items + ' ' + (t.items === 1 ? T('cat.item') : T('cat.items')) : ''}</div>
+            ${t.itemNames ? `<div class="text-[10.5px] text-gray-500 truncate">${esc(t.itemNames)}</div>` : ''}
           </div>
           <div class="text-right shrink-0">
             <div class="font-bold text-sm ${Number(t.grandTotal) < 0 ? 'text-red-400' : 'text-green-400'} num">${peso(t.grandTotal)}</div>
@@ -45,9 +93,8 @@ function txnListHTML(items) {
   }).join('');
 }
 function filterTransactions(q) {
-  q = (q || '').toLowerCase();
   const g = document.getElementById('txn-grid');
-  if (g) g.innerHTML = txnListHTML((data.transactions || []).filter(t => ((t.invoiceNo || '') + ' ' + (t.clientName || '') + ' ' + (t.paymentMethod || '') + ' ' + (t.status || '')).toLowerCase().includes(q)));
+  if (g) g.innerHTML = txnListHTML(txnFilteredList(q));
 }
 let returnArmedFor = null;
 let voidArmedFor = null;
@@ -276,16 +323,31 @@ function receiptLines(t) {
   (t.items || []).forEach(it => {
     const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
     const p = it.unitCost || it.price || 0;
-    L.push(String(it.description || 'Item').slice(0, W));
-    L.push(row2('  ' + q + ' x ' + pesoPlain(p), pesoPlain(q * p)));
+    const amt = Number(it.amount) || (q * p);
+    const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
+    L.push(label.slice(0, W));
+    const intTxt = Number(it.intRate) > 0 ? ' +' + it.intRate + '%' : '';
+    L.push(row2('  ' + q + ' x ' + pesoPlain(p) + intTxt, pesoPlain(amt)));
   });
   L.push('-'.repeat(W));
   L.push(row2('Subtotal:', pesoPlain(t.subtotal)));
   if (t.totalInterest > 0) L.push(row2('Interest:', pesoPlain(t.totalInterest)));
-  if (t.discount > 0) L.push(row2('Discount:', '-' + pesoPlain(t.discount)));
+  const scEx = Number(t.scDiscount) || 0;
+  const extraEx = Math.max(0, (Number(t.discount) || 0) - scEx);
+  if (scEx > 0) L.push(row2('SC/PWD 20%:', '-' + pesoPlain(scEx)));
+  if (extraEx > 0) L.push(row2('Discount:', '-' + pesoPlain(extraEx)));
+  if (Number(t.vatExclusive) > 0) {
+    L.push(row2('VAT Excl:', pesoPlain(t.vatExclusive)));
+    L.push(row2('VAT (' + ((Number(t.vatRate) || 0) * 100).toFixed(0) + '%):', pesoPlain(t.vatAmount)));
+  }
   L.push(row2('TOTAL:', pesoPlain(t.grandTotal)));
+  if (t.balanceAdded && Number(t.amountPaid) > 0) {
+    L.push(row2('Paid now:', pesoPlain(t.amountPaid)));
+    L.push(row2('Added to Bal:', pesoPlain(Math.max(0, (t.grandTotal || 0) - (Number(t.amountPaid) || 0)))));
+  }
   L.push('-'.repeat(W));
   L.push('Payment: ' + (t.paymentMethod || 'Cash'));
+  if (s.cashierName) L.push(clip('Served by: ' + s.cashierName));
   L.push('');
   L.push(center(s.receiptFooter || 'Thank you for your patronage!'));
   return L;
@@ -377,6 +439,7 @@ function bondReceiptHtml(t, opts) {
       ${extraDisc > 0 ? `<tr><td class="lbl">Discount</td><td class="num">-${money(extraDisc)}</td></tr>` : ''}
       ${Number(t.vatExclusive) > 0 ? `<tr><td class="lbl">VAT Excl</td><td class="num">${money(t.vatExclusive)}</td></tr><tr><td class="lbl">VAT (${((Number(t.vatRate) || 0) * 100).toFixed(0)}%)</td><td class="num">${money(t.vatAmount)}</td></tr>` : ''}
       <tr class="grand"><td>TOTAL</td><td class="num">${money(t.grandTotal)}</td></tr>
+      ${t.balanceAdded && Number(t.amountPaid) > 0 ? `<tr><td class="lbl">Paid now</td><td class="num">${money(t.amountPaid)}</td></tr><tr><td class="lbl">Added to Balance</td><td class="num">${money(Math.max(0, (Number(t.grandTotal) || 0) - (Number(t.amountPaid) || 0)))}</td></tr>` : ''}
     </table>
     <div class="bond-sign">
       <div class="line">Served by${s.cashierName ? ' — ' + esc(s.cashierName) : ''}</div>

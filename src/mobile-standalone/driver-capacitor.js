@@ -1,12 +1,87 @@
-// ---------- CAPACITOR SQLITE DRIVER ----------
+// ---------- CAPACITOR SQLITE DRIVER & KEYSTORE SECRETS ----------
 // Driver for @capacitor-community/sqlite via the raw bridge (no bundler).
-// Concatenated into the standalone bundle; nativePlugin() comes from core.
+// Stores database passphrases and sensitive secrets in Android Keystore
+// (via ShopPrinter AES-GCM bridge) when native, falling back to localStorage
+// in web/smoke test environments.
+
+async function slpKeystoreGet(key) {
+  try {
+    const P = nativePlugin('ShopPrinter');
+    if (P && typeof P.getSecret === 'function') {
+      const r = await P.getSecret({ key });
+      return { native: true, found: !!(r && r.found), value: (r && r.value) || null };
+    }
+  } catch (e) {
+    return { native: true, error: (e && e.message) || String(e), found: false, value: null };
+  }
+  return { native: false, found: false, value: null };
+}
+
+async function slpKeystoreSet(key, value) {
+  try {
+    const P = nativePlugin('ShopPrinter');
+    if (P && typeof P.setSecret === 'function') {
+      await P.setSecret({ key, value: String(value || '') });
+      return true;
+    }
+  } catch (e) {
+    return false;
+  }
+  return false;
+}
+
+async function slpKeystoreRemove(key) {
+  try {
+    const P = nativePlugin('ShopPrinter');
+    if (P && typeof P.removeSecret === 'function') {
+      await P.removeSecret({ key });
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function slpReadDbPassphrase() {
+  const KEY_NAME = 'slpDbPassphrase';
+  const ks = await slpKeystoreGet(KEY_NAME);
+  if (ks.error) {
+    return { value: null, source: 'keystore-error', error: ks.error };
+  }
+  if (ks.found && ks.value) {
+    try { localStorage.removeItem(KEY_NAME); } catch (e) {}
+    try { localStorage.setItem('slpDbEncrypted', '1'); } catch (e) {}
+    return { value: ks.value, source: 'keystore' };
+  }
+  let legacy = null;
+  try { legacy = localStorage.getItem(KEY_NAME) || null; } catch (e) {}
+  if (legacy) {
+    if (ks.native && await slpKeystoreSet(KEY_NAME, legacy)) {
+      const verify = await slpKeystoreGet(KEY_NAME);
+      if (verify.found && verify.value === legacy) {
+        try { localStorage.removeItem(KEY_NAME); } catch (e) {}
+      }
+    }
+    try { localStorage.setItem('slpDbEncrypted', '1'); } catch (e) {}
+    return { value: legacy, source: ks.native ? 'keystore' : 'local' };
+  }
+  return { value: null, source: 'none' };
+}
+
+async function slpSaveDbPassphrase(pass) {
+  const KEY_NAME = 'slpDbPassphrase';
+  const savedNative = await slpKeystoreSet(KEY_NAME, pass);
+  if (savedNative) {
+    try { localStorage.removeItem(KEY_NAME); } catch (e) {}
+  } else {
+    try { localStorage.setItem(KEY_NAME, pass); } catch (e) {}
+  }
+  try { localStorage.setItem('slpDbEncrypted', '1'); } catch (e) {}
+}
+
 async function makeCapacitorDriver() {
   const S = nativePlugin('CapacitorSQLite');
   if (!S || typeof S.createConnection !== 'function') throw new Error('SQLite plugin missing');
   const DBN = 'shopledger.db';
-  const KEY_NAME = 'slpDbPassphrase';
-  // Random 256-bit passphrase for a brand-new encrypted database.
   const newPass = () => {
     try {
       const a = new Uint8Array(32);
@@ -16,8 +91,13 @@ async function makeCapacitorDriver() {
       return s;
     } catch (e) { return 'k' + Date.now() + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2); }
   };
-  let storedPass = null;
-  try { storedPass = localStorage.getItem(KEY_NAME) || null; } catch (e) {}
+  const keyInfo = await slpReadDbPassphrase();
+  if (keyInfo.source === 'keystore-error') {
+    const err = new Error('Keystore unlock failed: ' + keyInfo.error);
+    err.code = 'DB_KEY_FAILED';
+    throw err;
+  }
+  const storedPass = keyInfo.value;
   const openPlain = async () => {
     await S.createConnection({ database: DBN, version: 1, encrypted: false, mode: 'no-encryption', readonly: false });
     await S.open({ database: DBN, readonly: false });
@@ -27,41 +107,39 @@ async function makeCapacitorDriver() {
     if (typeof S.setEncryptionSecret === 'function') await S.setEncryptionSecret({ database: DBN, passphrase: p });
     await S.open({ database: DBN, readonly: false });
   };
-  // Wipe a half-created connection/file and start clean in plaintext.
-  const resetToPlain = async () => {
+  // Only used when creating a brand-new database that failed during initial setup.
+  const resetBrandNewToPlain = async () => {
     try { await S.closeConnection({ database: DBN, readonly: false }); } catch (e) {}
     try { await S.deleteDatabase({ database: DBN }); } catch (e) {}
     await openPlain();
   };
   if (storedPass) {
-    // This install was created encrypted: open it with the stored key.
-    try { await openEnc(storedPass); }
-    catch (e) {
-      try { localStorage.removeItem(KEY_NAME); } catch (e2) {}
-      await resetToPlain();
+    // NEVER wipe or reset an existing encrypted database on failure!
+    // Surface an explicit recovery error so backups can still restore data.
+    try {
+      await openEnc(storedPass);
+    } catch (e) {
+      try { await S.closeConnection({ database: DBN, readonly: false }); } catch (e2) {}
+      const err = new Error('Could not open encrypted ledger: ' + ((e && e.message) || e));
+      err.code = 'DB_KEY_FAILED';
+      throw err;
     }
   } else {
-    // No key yet. Only ENCRYPT a brand-new database; an existing (plaintext)
-    // ledger is opened as-is so no data is ever migrated/lost here.
     let exists = true;
     try { const r = await S.isDatabase({ database: DBN }); exists = !!(r && r.result); } catch (e) { exists = true; }
     if (!exists) {
       const p = newPass();
       try {
         await openEnc(p);
-        try { localStorage.setItem(KEY_NAME, p); } catch (e) {}
+        await slpSaveDbPassphrase(p);
       } catch (e) {
-        await resetToPlain();
+        await resetBrandNewToPlain();
       }
     } else {
       await openPlain();
     }
   }
   const norm = (p) => (p || []).map(v => (v === undefined ? null : v));
-  // The plugin wraps execute()/run() in its own transaction by default, so an
-  // explicit `BEGIN` statement passed to execute() throws ("cannot start a
-  // transaction within a transaction"). Route BEGIN/COMMIT/ROLLBACK to the
-  // plugin's real transaction API and run everything else un-wrapped.
   const txKind = (sql) => {
     const s = String(sql || '').trim().replace(/;+\s*$/, '').toUpperCase();
     if (s === 'BEGIN' || s === 'BEGIN TRANSACTION') return 'begin';

@@ -12,14 +12,29 @@ function updateQueueUI() {
   const c = document.getElementById('pending-count');
   if (!b || !c) return;
   const n = offlineQueue.length;
+  const failed = offlineQueue.filter(x => x && x.status === 'failed').length;
   c.textContent = String(n);
-  // The banner lays out with flex (gap + centering only work as flex).
   b.classList.toggle('hidden', n === 0);
   b.classList.toggle('flex', n > 0);
+  b.classList.toggle('bg-red-600', failed > 0);
+  b.classList.toggle('bg-amber-500', failed === 0);
 }
 function queueOp(path, body, method) {
-  offlineQueue.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 8), path, body, method: method || 'POST', at: new Date().toISOString() });
+  offlineQueue.push({ id: Date.now() + '-' + Math.random().toString(36).slice(2, 8), path, body, method: method || 'POST', at: new Date().toISOString(), status: 'pending', error: '' });
   saveQueue(); updateQueueUI();
+}
+function queueSummaryText(op) {
+  const p = String((op && op.path) || '');
+  const b = (op && op.body) || {};
+  if (p.indexOf('/api/sales') === 0) {
+    const items = Array.isArray(b.items) ? b.items : [];
+    const total = items.reduce((s, i) => s + ((Number(i.qty) || 1) * (Number(i.unitCost) || 0)), 0) - (Number(b.discount) || 0);
+    return 'Sale (' + items.length + ' items) · ' + peso(Math.max(0, total));
+  }
+  if (p.indexOf('/api/payments') === 0) return 'Payment · ' + peso(b.amount || 0);
+  if (p.indexOf('/api/clients') === 0) return 'Client · ' + (b.name || '');
+  if (p.indexOf('/api/expenses') === 0) return 'Expense · ' + (b.description || b.category || '') + ' ' + peso(b.amount || 0);
+  return (op.method || 'POST') + ' ' + p;
 }
 let flushPromise = null;
 async function flushQueue() {
@@ -28,34 +43,105 @@ async function flushQueue() {
   if (flushPromise) return flushPromise;
   flushPromise = (async () => {
     let synced = 0, failed = 0;
-  while (offlineQueue.length) {
-    const op = offlineQueue[0];
-    try { await apiPostRaw(op.path, op.body, op.method); }
-    catch (e) {
-      // Still offline: keep everything, retry later. Rejected by the shop:
-      // drop just that op (it can never succeed) so it stops blocking the rest.
-      if (e && (e.name === 'TypeError' || e.name === 'AbortError')) break;
-      diagPush('dropped-queue', (op.path || '') + ' ' + JSON.stringify(op.body || {}).slice(0, 200));
-      offlineQueue.shift(); failed++;
-      continue;
+    const keptFailed = [];
+    while (offlineQueue.length) {
+      const op = offlineQueue[0];
+      try {
+        await apiPostRaw(op.path, op.body, op.method);
+        offlineQueue.shift();
+        synced++;
+      } catch (e) {
+        if (e && (e.name === 'TypeError' || e.name === 'AbortError')) break;
+        op.status = 'failed';
+        op.error = String((e && e.message) || 'Rejected by shop');
+        diagPush('queue-failed', (op.path || '') + ' ' + op.error);
+        keptFailed.push(offlineQueue.shift());
+        failed++;
+      }
     }
-    offlineQueue.shift(); synced++;
-  }
-  saveQueue(); updateQueueUI();
-  if (synced) {
-    toast(synced === 1 ? T('sync.synced_one') : T('sync.synced_many', { n: synced }), 'ok');
-    refreshAll();
-    if (offlineQueue.length) toast(T('sync.pending', { n: offlineQueue.length }), 'err');
-  }
-  if (failed) toast(T('sync.failed', { n: failed }), 'err');
-  return synced;
+    if (keptFailed.length) offlineQueue = offlineQueue.concat(keptFailed);
+    saveQueue(); updateQueueUI();
+    if (synced) {
+      toast(synced === 1 ? T('sync.synced_one') : T('sync.synced_many', { n: synced }), 'ok');
+      refreshAll();
+    }
+    if (failed) toast(T('sync.failed', { n: failed }), 'err');
+    return synced;
   })().finally(() => { flushPromise = null; });
   return flushPromise;
+}
+async function retryQueueItem(id) {
+  const idx = offlineQueue.findIndex(x => x && x.id === id);
+  if (idx < 0) return;
+  const op = offlineQueue[idx];
+  try {
+    await apiPostRaw(op.path, op.body, op.method);
+    offlineQueue.splice(idx, 1);
+    saveQueue(); updateQueueUI();
+    toast(T('sync.synced_one'), 'ok');
+    refreshAll();
+  } catch (e) {
+    if (e && (e.name === 'TypeError' || e.name === 'AbortError')) { toast(T('conn.offline'), 'err'); }
+    else {
+      op.status = 'failed';
+      op.error = String((e && e.message) || 'Failed');
+      saveQueue(); updateQueueUI();
+      toast(op.error, 'err');
+    }
+  }
+  openSyncQueueModal();
+}
+function discardQueueItem(id) {
+  offlineQueue = offlineQueue.filter(x => x && x.id !== id);
+  saveQueue(); updateQueueUI();
+  if (!offlineQueue.length) { closeQuick(); return; }
+  openSyncQueueModal();
+}
+function openSyncQueueModal() {
+  const mr = document.getElementById('modal-root');
+  if (!mr) return;
+  if (!offlineQueue.length) {
+    toast(T('sync.none'), 'info');
+    return;
+  }
+  mr.innerHTML = `
+    <div class="fixed inset-0 bg-black/70 z-[45] flex items-end sm:items-center justify-center fade-in" onclick="if(event.target===this)closeQuick()">
+      <div class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 pb-6 slide-up glass-card" style="max-height:90vh;max-height:90dvh;overflow-y:auto" onclick="event.stopPropagation()">
+        <div class="grabber mb-3" style="margin-bottom:.9rem"></div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="font-bold text-gray-100 text-sm">${esc(T('sync.queue_title'))} (${offlineQueue.length})</h3>
+          <button onclick="closeQuick()" class="w-8 h-8 rounded-xl btn-ghost flex items-center justify-center text-gray-400">&times;</button>
+        </div>
+        <div class="space-y-2 mb-3">
+          ${offlineQueue.map(op => {
+            const isFail = op.status === 'failed';
+            return `<div class="rounded-xl p-3" style="background:rgba(255,255,255,.04);border:1px solid ${isFail ? 'rgba(239,68,68,.45)' : 'rgba(255,255,255,.08)'}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-xs text-gray-100 truncate">${esc(queueSummaryText(op))}</div>
+                  <div class="text-[10px] text-gray-400">${esc(String(op.at || '').slice(0, 19).replace('T', ' '))}</div>
+                </div>
+                <span class="chip ${isFail ? 'chip-red' : 'chip-amber'}" style="font-size:.62rem">${isFail ? 'Failed' : 'Pending'}</span>
+              </div>
+              ${isFail && op.error ? `<div class="text-[11px] text-red-300 mt-1.5">${esc(op.error)}</div>` : ''}
+              <div class="flex gap-2 mt-2">
+                <button onclick="retryQueueItem(${jsArg(op.id)})" class="flex-1 py-1.5 rounded-lg bg-blue-600/80 text-white text-xs font-semibold">Retry</button>
+                <button onclick="discardQueueItem(${jsArg(op.id)})" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-300 text-xs">Discard</button>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        <button onclick="flushQueue().then(()=>{if(document.getElementById('modal-root').innerHTML)openSyncQueueModal();})" class="btn btn-primary btn-lg w-full">${esc(T('ban.syncnow'))}</button>
+      </div>
+    </div>`;
 }
 async function syncNow() {
   let n = 0;
   try { n = await flushQueue(); } catch (e) {}
-  if (!n) toast(T('sync.none'), 'err');
+  if (!n) {
+    if (offlineQueue.some(x => x && x.status === 'failed')) openSyncQueueModal();
+    else toast(T('sync.none'), 'err');
+  }
 }
 
 // Last dataset revision we hold. Survives reloads so a fresh boot with
@@ -65,6 +151,35 @@ try {
   const _cv = JSON.parse(localStorage.getItem('slpDataV') ?? 'null');
   if (typeof _cv === 'number') cachedDataVersion = _cv;
 } catch (e) {}
+const DATA_CACHE_KEY = 'slpDataCache';
+function saveDataCache() {
+  try {
+    const snap = {
+      stats: data.stats, inventory: (data.inventory || []).slice(0, 2000),
+      clients: (data.clients || []).slice(0, 2000), transactions: (data.transactions || []).slice(0, 200),
+      expenses: (data.expenses || []).slice(0, 200), quickItems: data.quickItems || [],
+      settings: data.settings || {}, alerts: data.alerts || { out: [], low: [], outCount: 0, lowCount: 0 },
+      reports: data.reports || null, savedAt: new Date().toISOString()
+    };
+    localStorage.setItem(DATA_CACHE_KEY, JSON.stringify(snap));
+  } catch (e) {}
+}
+function loadDataCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DATA_CACHE_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return false;
+    if (Array.isArray(raw.inventory)) data.inventory = raw.inventory;
+    if (Array.isArray(raw.clients)) data.clients = raw.clients;
+    if (Array.isArray(raw.transactions)) data.transactions = raw.transactions;
+    if (Array.isArray(raw.expenses)) data.expenses = raw.expenses;
+    if (Array.isArray(raw.quickItems)) data.quickItems = raw.quickItems;
+    if (raw.settings) data.settings = raw.settings;
+    if (raw.alerts) data.alerts = raw.alerts;
+    if (raw.stats !== undefined) data.stats = raw.stats;
+    if (raw.reports !== undefined) data.reports = raw.reports;
+    return !!((data.inventory && data.inventory.length) || (data.clients && data.clients.length));
+  } catch (e) { return false; }
+}
 async function loadAll() {
   try {
     const safeGet = (p, fallback) => apiGet(p).catch(() => fallback);
@@ -84,9 +199,15 @@ async function loadAll() {
       safeGet('/api/reports', null), safeGet('/api/settings', {}), safeGet('/api/alerts', { out: [], low: [], outCount: 0, lowCount: 0 })
     ]);
     const quickItems = await safeGet('/api/quick-items', []);
-    data.stats = stats; data.inventory = inventory; data.transactions = transactions;
-    data.expenses = expenses; data.suppliers = suppliers; data.purchaseOrders = purchaseOrders;
-    data.reports = reports; data.settings = settings; data.alerts = alerts;
+    if (stats && typeof stats === 'object' && !Array.isArray(stats)) data.stats = stats;
+    if (Array.isArray(inventory)) data.inventory = inventory;
+    if (Array.isArray(transactions)) data.transactions = transactions;
+    if (Array.isArray(expenses)) data.expenses = expenses;
+    if (Array.isArray(suppliers)) data.suppliers = suppliers;
+    if (Array.isArray(purchaseOrders)) data.purchaseOrders = purchaseOrders;
+    if (reports && typeof reports === 'object') data.reports = reports;
+    if (settings && typeof settings === 'object' && !Array.isArray(settings)) data.settings = settings;
+    if (alerts && typeof alerts === 'object' && !Array.isArray(alerts)) data.alerts = alerts;
     data.quickItems = Array.isArray(quickItems) ? quickItems : [];
     if (serverV !== null) {
       cachedDataVersion = serverV;
@@ -94,9 +215,14 @@ async function loadAll() {
     }
     await loadItemImages();
     await loadClients();
+    saveDataCache();
     if (offlineQueue.length) flushQueue();
     return true;
-  } catch (e) { setConn(false); return false; }
+  } catch (e) {
+    if (!(data.inventory && data.inventory.length)) loadDataCache();
+    setConn(false);
+    return false;
+  }
 }
 let lastClientsLoad = 0;
 async function loadClients() {

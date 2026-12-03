@@ -4,13 +4,6 @@ const config: CapacitorConfig = {
   appId: 'ph.shopledger.mobile',
   appName: 'Shop Ledger PH',
   webDir: 'www/app',
-  server: {
-    // Shop Wi-Fi is plain http: allow the WebView to reach it and call it.
-    cleartext: true,
-  },
-  android: {
-    allowMixedContent: true,
-  },
   plugins: {
     SplashScreen: {
       launchShowDuration: 800,

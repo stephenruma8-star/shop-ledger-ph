@@ -618,5 +618,50 @@ const poVarId = (await A('GET', '/api/purchase-orders')).find(p => p.poNo === po
 await A('POST', '/api/purchase-orders/' + poVarId + '/receive', {});
 ok((await A('GET', '/api/inventory')).find(i => i.id === varItem.id).variants[0].stock === 7, 'PO receive updates variant stock');
 
+// COGS profit, SC/PWD + VAT persistence, loyalty redemption, split payment + credit limit, inventory import, settings & SMS
+const limC = await A('POST', '/api/clients', { name: 'Limit Client', creditLimit: 200 });
+await throws(400, () => A('POST', '/api/sales', {
+  clientId: limC.id, paymentMethod: 'Credit (Utang)',
+  items: [{ description: 'Bag', qty: 1, unitCost: 250 }]
+}), 'credit limit blocks sale exceeding cap');
+const splitRes = await A('POST', '/api/sales', {
+  clientId: limC.id, paymentMethod: 'Credit (Utang)', amountPaid: 100,
+  items: [{ description: 'Bag', qty: 1, unitCost: 250 }]
+});
+ok(splitRes.success && splitRes.amountPaid === 100 && splitRes.addedToBalance === 150, 'split payment within credit limit accepted');
+ok((await A('GET', '/api/clients/' + limC.id + '/history')).client.balance === 150, 'split payment adds only unpaid remainder to balance');
+await A('POST', '/api/void', { invoiceNo: splitRes.invoiceNo });
+ok((await A('GET', '/api/clients/' + limC.id + '/history')).client.balance === 0, 'voiding split sale reverses exact unpaid remainder');
+
+const impInv = await A('POST', '/api/inventory/import', { items: [
+  { name: 'CSV Coffee', sku: 'CC1', barcode: '888001', category: 'Drinks', sellPrice: 120, costPrice: 70, stock: 10, variants: [{ name: 'Large', stock: 10, price: 140, barcode: '888001-L' }] },
+  { name: '', sellPrice: 5 }
+] });
+ok(impInv.success && impInv.added === 1 && impInv.skipped === 1, 'inventory CSV import adds valid rows and skips blanks');
+const csvInvRow = (await A('GET', '/api/inventory')).find(i => i.name === 'CSV Coffee');
+ok(csvInvRow && csvInvRow.variants[0].price === 140 && csvInvRow.variants[0].barcode === '888001-L', 'variant price & barcode preserved');
+
+await A('PUT', '/api/settings', { key: 'vatRate', value: '12' });
+await A('PUT', '/api/settings', { key: 'cashierName', value: 'Inday' });
+await A('PUT', '/api/settings', { key: 'thermalMode', value: 'bt' });
+const setNow = await A('GET', '/api/settings');
+ok(setNow.cashierName === 'Inday' && setNow.thermalMode === 'bt', 'cashierName and thermalMode persisted in settings');
+
+const stBefore = await A('GET', '/api/stats');
+const cogsSale = await A('POST', '/api/sales', { items: [{ description: 'CSV Coffee', qty: 2, unitCost: 120, invId: csvInvRow.id }], paymentMethod: 'Cash' });
+const cogsTxn = await A('GET', '/api/transactions/' + cogsSale.invoiceNo);
+ok(cogsTxn.vatAmount > 0 && Math.abs((cogsTxn.vatExclusive + cogsTxn.vatAmount) - 240) < 0.02, 'VAT breakdown stored on transaction');
+const stAfter = await A('GET', '/api/stats');
+ok(Math.abs((stAfter.todayProfit - stBefore.todayProfit) - ((240) - (2 * 70))) < 0.01, 'COGS subtracted from profit');
+
+const payRec = await A('POST', '/api/payments', { clientId: c2.id, amount: 50, type: 'Partial', paymentMethod: 'GCash', referenceNo: 'GC-99' });
+ok(payRec.success && payRec.amount === 50 && payRec.paymentMethod === 'GCash' && payRec.balanceAfter !== undefined, 'payment response returns receipt fields');
+const smsRes = await A('POST', '/api/sms-reminders', {});
+ok(smsRes.success, 'SMS reminders run with shopName');
+await A('PUT', '/api/settings', { key: 'shopName', value: 'Tindahan ni Maria' });
+const smsC = await A('POST', '/api/clients', { name: 'Sms Debtor', phone: '09171234567', balance: 75 });
+const smsNamed = await A('POST', '/api/sms-reminders', {});
+ok(smsNamed.texts.some(t => t.name === 'Sms Debtor' && t.text.includes('Tindahan ni Maria')), 'SMS reminder includes configured shopName');
+
 console.log(`\nSTANDALONE STORE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

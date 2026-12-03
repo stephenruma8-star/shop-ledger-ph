@@ -3,7 +3,7 @@
 // New Sale button). Replaces the dead preselectedId reference.
 let saleClientPreset = null;
 let saleRateClient = null; // client key whose rate was last bulk-applied to lines
-let saleCartClient = ''; // who the current cart items are for ('' = walk-in); switching asks whether to keep them
+let saleCartClient = ''; // who the current cart items are for ('' = walk-in)
 let editingSaleInvoice = null; // invoiceNo being edited in-place (null = new sale)
 let cartInsertAfter = null; // when set, the next added item is placed right after this cart index
 const SALE_DRAFTS_KEY = 'slpSaleDrafts';
@@ -46,9 +46,15 @@ function saleDraftName(key) {
   const c = (data.clients || []).find(x => String(x.id) === String(key));
   return c ? c.name : '#' + key;
 }
+function variantPriceOf(item, vName) {
+  if (!item) return 0;
+  const vs = Array.isArray(item.variants) ? item.variants : [];
+  const vn = vName || (vs.length ? vs[0].name : null);
+  const v = vn ? vs.find(x => x.name === vn) : null;
+  if (v && Number(v.price) > 0) return Number(v.price);
+  return Number(item.price || item.sellPrice || 0) || 0;
+}
 function renderSale(presetId) {
-  // A cart or draft left over from a client that no longer exists must never
-  // reappear (e.g. after deleting then re-adding a client). Drop it first.
   if (saleCartClient && !(data.clients || []).some(c => String(c.id) === String(saleCartClient))) {
     try { delete saleDrafts[saleCartClient]; persistSaleDrafts(); } catch (e) {}
     cart = [];
@@ -81,16 +87,16 @@ function renderSale(presetId) {
   }
   const v = document.getElementById('view');
   if (!cart.length) { tendered = 0; cartInsertAfter = null; }
-  // Preserve cashier-entered header state across re-renders (qty steps, cart
-  // edits, pull-refresh and LAN updates all re-render; losing the discount
-  // or client pick mid-sale is a data-entry bug, not a refresh).
-  let keepDisc = 0, keepSc = false, keepPay = 'Cash', keepTenderCustom = '';
+  let keepDisc = 0, keepSc = false, keepPay = 'Cash', keepTenderCustom = '', keepPaidNow = '', keepRedeem = false, keepClientFilter = '';
   try {
     if (v && v.innerHTML.indexOf('sale-discount') >= 0) {
       keepDisc = Math.max(0, parseFloat((document.getElementById('sale-discount') || {}).value) || 0);
       keepSc = !!((document.getElementById('sale-sc') || {}).checked);
+      keepRedeem = !!((document.getElementById('sale-use-redeemed') || {}).checked);
       const ps = document.getElementById('sale-payment'); if (ps && ps.value) keepPay = ps.value;
+      const pn = document.getElementById('sale-paid-now'); if (pn) keepPaidNow = pn.value || '';
       const tc = document.getElementById('tender-custom'); if (tc) keepTenderCustom = tc.value || '';
+      const cf = document.getElementById('sale-client-filter'); if (cf) keepClientFilter = cf.value || '';
       const cs = document.getElementById('sale-client');
       if ((presetId === undefined || presetId === null || presetId === '') && cs && cs.value) saleClientPreset = cs.value;
     }
@@ -138,7 +144,7 @@ function renderSale(presetId) {
           </div>
           <div class="flex gap-1.5 mt-1.5 pl-[3.25rem]">
             <input id="sale-date-${idx}" ${dateTypedAttrs()} value="${escAttr(i.date || phoneToday())}" onchange="cartLineDate(${idx},this.value)" class="w-[6.8rem] text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="Item date — interest counts from here" />${datePickBtn('sale-date-' + idx)}
-            ${variants.length ? `<select onchange="cartLineVariant(${idx},this.value)" class="flex-1 min-w-0 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none">${variants.map(v => '<option value="' + escAttr(v.name) + '"' + ((i.variantName || variants[0].name) === v.name ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('')}</select>` : ''}
+            ${variants.length ? `<select onchange="cartLineVariant(${idx},this.value)" class="flex-1 min-w-0 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none">${variants.map(v => '<option value="' + escAttr(v.name) + '"' + ((i.variantName || variants[0].name) === v.name ? ' selected' : '') + '>' + esc(v.name) + (Number(v.price) > 0 ? ' (' + peso(v.price) + ')' : '') + '</option>').join('')}</select>` : ''}
             <select id="sale-rate-${idx}" onchange="cartLineRate(${idx},this.value)" class="w-20 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="Interest">${intRateOptions(rate)}</select>
           </div>
           <button onclick="insertItemAfter(${idx})" class="w-full mt-1 py-1 rounded-lg text-[11px] font-semibold ${cartInsertAfter === idx ? 'text-amber-300' : 'text-blue-300'}" style="background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35)">${cartInsertAfter === idx ? esc(T('sale.adding_here')) : '+ ' + esc(T('sale.add_here'))}</button>
@@ -151,12 +157,16 @@ function renderSale(presetId) {
       <div class="grid grid-cols-2 gap-2.5">
         <div>
           <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${T('sale.client')}</label>
-          <select id="sale-client" onchange="saleClientChanged()" class="inp">${clientOptions()}</select>
+          <input id="sale-client-filter" type="text" placeholder="Filter client…" value="${escAttr(keepClientFilter)}" oninput="filterSaleClients(this.value)" autocomplete="off" class="inp mb-1" style="padding:.35rem .6rem;font-size:.75rem" />
+          <select id="sale-client" onchange="saleClientChanged()" class="inp">${clientOptions(keepClientFilter)}</select>
           <div id="sale-client-bal" class="text-[11px] text-gray-500 mt-1"></div>
         </div>
         <div>
           <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${T('sale.payment')}</label>
           <select id="sale-payment" onchange="saleHeaderChanged()" class="inp">${['Cash', 'GCash', 'Maya', 'Bank Transfer', 'Credit (Utang)'].map(p => '<option' + (p === keepPay ? ' selected' : '') + '>' + p + '</option>').join('')}</select>
+          <div id="sale-split-wrap" class="mt-1.5 ${keepPay === 'Cash' ? 'hidden' : ''}">
+            <input id="sale-paid-now" type="number" min="0" step="0.01" value="${escAttr(keepPaidNow)}" oninput="saleTotals()" placeholder="Paid now (split pay)" class="inp" style="padding:.35rem .6rem;font-size:.75rem" />
+          </div>
         </div>
         <div>
           <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${T('sale.interest')}</label>
@@ -167,10 +177,17 @@ function renderSale(presetId) {
           <input id="sale-discount" type="number" min="0" step="0.01" value="${keepDisc || 0}" oninput="saleTotals()" class="inp" />
         </div>
       </div>
+      <div id="sale-redeem-wrap" class="hidden rounded-xl px-3 py-2" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35)">
+        <label class="flex items-center justify-between gap-2 cursor-pointer">
+          <span class="text-xs font-semibold text-emerald-300" id="sale-redeem-lbl">Use loyalty credit</span>
+          <input type="checkbox" id="sale-use-redeemed" onchange="saleTotals()"${keepRedeem ? ' checked' : ''} class="switch" />
+        </label>
+      </div>
       <label class="flex items-center justify-between gap-3 py-1 cursor-pointer">
         <span class="text-sm text-gray-300">${T('sale.sc')}</span>
         <input type="checkbox" id="sale-sc" onchange="saleTotals()"${keepSc ? ' checked' : ''} class="switch" />
       </label>
+      <div id="sale-breakdown" class="space-y-1 text-xs border-t border-white/10 pt-2 hidden"></div>
       <div class="flex justify-between items-center border-t border-white/10 pt-3">
         <span class="font-bold text-gray-200">${T('sale.total')}</span>
         <span class="font-bold text-lg text-green-400 num" id="sale-total">${peso(sub)}</span>
@@ -202,7 +219,6 @@ function renderSale(presetId) {
   applyClientRate();
 }
 function intRateOptions(sel) {
-  // Same range as the desktop app: 0% then 0.5% steps up to 20%.
   const rates = [0];
   for (let i = 1; i <= 40; i++) rates.push(i / 2);
   if (sel > 0 && !rates.includes(sel)) rates.push(sel);
@@ -212,6 +228,8 @@ function cartLineVariant(idx, name) {
   const line = cart[idx];
   if (!line) return;
   line.variantName = name || null;
+  const item = itemById(line.invId);
+  if (item) line.price = variantPriceOf(item, line.variantName);
   if (currentView === 'sale') renderSale();
 }
 function cartLineRate(idx, val) {
@@ -288,7 +306,7 @@ function openSaleDrafts() {
             </div>`;
           }).join('')}
         </div>
-        <button onclick="closeQuick()" class="btn btn-ghost w-full">${T('common.close')}</button>
+        <button onclick="closeQuick()" class="btn btn-ghost btn-lg">${T('common.cancel')}</button>
       </div>
     </div>`;
 }
@@ -320,12 +338,24 @@ function deleteSaleDraft(key) {
   else closeQuick();
   if (currentView === 'sale') renderSale();
 }
-function clientOptions() {
+function clientOptions(filterQ) {
   const picked = saleClientPreset != null ? saleClientPreset : saleCartClient;
-  return '<option value="">' + T('sale.walkin') + '</option>' + data.clients.map(c => '<option value="' + c.id + '"' + (picked != null && String(c.id) === String(picked) ? ' selected' : '') + '>' + esc(c.name) + ' — ' + pesoBal(c.balance) + '</option>').join('');
+  const q = String(filterQ || '').trim().toLowerCase();
+  const list = (data.clients || []).filter(c => {
+    if (picked != null && String(c.id) === String(picked)) return true;
+    if (!q) return true;
+    return ((c.name || '') + ' ' + (c.phone || '')).toLowerCase().includes(q);
+  });
+  return '<option value="">' + T('sale.walkin') + '</option>' + list.map(c => '<option value="' + c.id + '"' + (picked != null && String(c.id) === String(picked) ? ' selected' : '') + '>' + esc(c.name) + ' — ' + pesoBal(c.balance) + '</option>').join('');
 }
-// Manual client switch with items in the cart: let the cashier keep those
-// items for the new client or start fresh. Never silently discard work.
+function filterSaleClients(q) {
+  const sel = document.getElementById('sale-client');
+  if (!sel) return;
+  const cur = sel.value;
+  if (cur) saleClientPreset = cur;
+  sel.innerHTML = clientOptions(q);
+  if (cur) sel.value = cur;
+}
 function saleClientChanged() {
   const sel = document.getElementById('sale-client');
   const nid = sel && sel.value ? String(sel.value) : '';
@@ -412,8 +442,6 @@ function cancelSwitchClient() {
   closeQuick();
   applyClientRate();
 }
-// Bulk-applies to lines ONLY when the client (or their rate) actually
-// changed — every renderSale must not nuke per-line customizations.
 function applyClientRate() {
   try {
     const sel = document.getElementById('sale-client');
@@ -439,48 +467,100 @@ function applyClientRate() {
     } else if (typeof saleTotals === 'function') saleTotals();
   } catch (e) {}
 }
-function saleTotals() {
-  const sub = cart.reduce((s, i) => s + (i.qty || 1) * (i.price || 0), 0);
-  const interest = cart.reduce((s, i) => s + lineIntCalc((i.qty || 1) * (i.price || 0), (i.intRate || 0), i.date), 0);
-  const sc = (document.getElementById('sale-sc')?.checked) ? sub * 0.2 : 0;
-  const disc = Math.max(0, parseFloat(document.getElementById('sale-discount')?.value) || 0) + sc;
-  const total = Math.max(0, sub + interest - disc);
-  const el = document.getElementById('sale-total'); if (el) el.textContent = peso(total);
-  const bar = document.getElementById('sale-total-bar'); if (bar) bar.textContent = peso(total);
-  const se = document.getElementById('sale-sub'); if (se) se.textContent = peso(sub);
-  lastSaleTotal = total;
-  updateTender();
-  updateSaleClientPreview();
+function calcSaleSummary() {
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const sub = r2(cart.reduce((s, i) => s + (i.qty || 1) * (i.price || 0), 0));
+  const interest = r2(cart.reduce((s, i) => s + lineIntCalc((i.qty || 1) * (i.price || 0), (i.intRate || 0), i.date), 0));
+  const scChecked = !!(document.getElementById('sale-sc')?.checked);
+  const sc = scChecked ? r2(sub * 0.2) : 0;
+  const extra = Math.max(0, parseFloat(document.getElementById('sale-discount')?.value) || 0);
+  const sel = document.getElementById('sale-client');
+  const clientId = sel && sel.value ? String(sel.value) : null;
+  const client = clientId ? (data.clients || []).find(x => String(x.id) === String(clientId)) : null;
+  const redeemAvail = client ? (parseFloat(client.redeemedDiscount) || 0) : 0;
+  const useRedeemed = !!(document.getElementById('sale-use-redeemed')?.checked && redeemAvail > 0);
+  const afterBase = Math.max(0, r2(sub + interest - sc - extra));
+  const redeemedApplied = useRedeemed ? r2(Math.min(afterBase, redeemAvail)) : 0;
+  const baseDisc = r2(sc + extra);
+  const totalDisc = r2(baseDisc + redeemedApplied);
+  const grand = Math.max(0, r2(sub + interest - totalDisc));
+  const s = (data && data.settings) || {};
+  const vrRaw = parseFloat(s.vatRate) || 0;
+  const vatActive = !scChecked && vrRaw > 0 && ((typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) || s.registeredForVat === 'true');
+  const vatFrac = vatActive ? (vrRaw > 1 ? vrRaw / 100 : vrRaw) : 0;
+  const vatExclusive = vatFrac > 0 ? r2(grand / (1 + vatFrac)) : 0;
+  const vatAmount = vatFrac > 0 ? r2(grand - vatExclusive) : 0;
+  const paymentMethod = (document.getElementById('sale-payment') || {}).value || 'Cash';
+  const paidEl = document.getElementById('sale-paid-now');
+  const paidRaw = paidEl ? String(paidEl.value || '').trim() : '';
+  const hasPaidNow = !!(clientId && paymentMethod !== 'Cash' && paidRaw !== '');
+  const paidNow = hasPaidNow ? r2(Math.min(grand, Math.max(0, parseFloat(paidRaw) || 0))) : (paymentMethod === 'Cash' ? grand : 0);
+  const addedToBalance = (clientId && paymentMethod !== 'Cash') ? (hasPaidNow ? Math.max(0, r2(grand - paidNow)) : grand) : 0;
+  return {
+    sub, interest, scChecked, sc, extra, redeemAvail, useRedeemed, redeemedApplied,
+    baseDisc, totalDisc, grand, vatFrac, vatExclusive, vatAmount,
+    clientId, client, paymentMethod, hasPaidNow, paidNow, addedToBalance
+  };
 }
-// Live consequence line under the client picker: exactly what saving will do
-// (mirrors the server rule: the picked client is always linked; only
-// non-cash methods add to the balance).
+function saleTotals() {
+  const sum = calcSaleSummary();
+  const el = document.getElementById('sale-total'); if (el) el.textContent = peso(sum.grand);
+  const bar = document.getElementById('sale-total-bar'); if (bar) bar.textContent = peso(sum.grand);
+  const se = document.getElementById('sale-sub'); if (se) se.textContent = peso(sum.sub);
+  const rw = document.getElementById('sale-redeem-wrap');
+  const rl = document.getElementById('sale-redeem-lbl');
+  if (rw) {
+    rw.classList.toggle('hidden', !(sum.redeemAvail > 0));
+    if (rl && sum.redeemAvail > 0) rl.textContent = 'Apply loyalty credit (' + peso(sum.redeemAvail) + ' available)';
+  }
+  const sw = document.getElementById('sale-split-wrap');
+  if (sw) sw.classList.toggle('hidden', !(sum.clientId && sum.paymentMethod !== 'Cash'));
+  const bd = document.getElementById('sale-breakdown');
+  if (bd) {
+    const rows = [];
+    if (sum.interest > 0) rows.push(`<div class="flex justify-between text-gray-400"><span>Interest</span><span class="num">+${peso(sum.interest)}</span></div>`);
+    if (sum.sc > 0) rows.push(`<div class="flex justify-between text-emerald-400"><span>SC/PWD 20%</span><span class="num">-${peso(sum.sc)}</span></div>`);
+    if (sum.extra > 0) rows.push(`<div class="flex justify-between text-amber-400"><span>Discount</span><span class="num">-${peso(sum.extra)}</span></div>`);
+    if (sum.redeemedApplied > 0) rows.push(`<div class="flex justify-between text-emerald-400"><span>Loyalty credit</span><span class="num">-${peso(sum.redeemedApplied)}</span></div>`);
+    if (sum.vatExclusive > 0) rows.push(`<div class="flex justify-between text-gray-400"><span>VAT Excl / VAT (${(sum.vatFrac * 100).toFixed(0)}%)</span><span class="num">${peso(sum.vatExclusive)} + ${peso(sum.vatAmount)}</span></div>`);
+    if (sum.hasPaidNow && sum.addedToBalance > 0) rows.push(`<div class="flex justify-between text-blue-300"><span>Paid now / Balance</span><span class="num">${peso(sum.paidNow)} / ${peso(sum.addedToBalance)}</span></div>`);
+    bd.innerHTML = rows.join('');
+    bd.classList.toggle('hidden', rows.length === 0);
+  }
+  lastSaleTotal = sum.grand;
+  updateTender();
+  updateSaleClientPreview(sum);
+}
 function saleHeaderChanged() { try { saleTotals(); } catch (e) {} }
-function updateSaleClientPreview() {
+function updateSaleClientPreview(summary) {
   try {
     const box = document.getElementById('sale-client-bal');
     if (!box) return;
-    const sel = document.getElementById('sale-client');
-    const id = sel && sel.value ? sel.value : null;
-    if (!id) { box.innerHTML = `<span class="text-gray-600">${esc(T('sale.bal_walkin'))}</span>`; return; }
-    const c = (data.clients || []).find(x => String(x.id) === String(id));
-    const pay = (document.getElementById('sale-payment') || {}).value || 'Cash';
-    const owes = (c && c.balance) || 0;
-    const nm = (c && c.name) || '';
-    const prefix = c ? clientStatusChip(c, { compact: true }) + ' ' : '';
+    const sum = summary || calcSaleSummary();
+    if (!sum.clientId || !sum.client) { box.innerHTML = `<span class="text-gray-600">${esc(T('sale.bal_walkin'))}</span>`; return; }
+    const c = sum.client;
+    const owes = (c.balance) || 0;
+    const lim = parseFloat(c.creditLimit) || 0;
+    const nextBal = owes + sum.addedToBalance;
+    const pay = sum.paymentMethod || 'Cash';
+    const isCreditMode = sum.addedToBalance > 0 || (pay !== 'Cash' && !sum.hasPaidNow);
+    const overLimit = lim > 0 && sum.addedToBalance > 0 && nextBal > lim + 0.004;
+    const prefix = typeof clientStatusChip === 'function' ? clientStatusChip(c, { compact: true }) + ' ' : '';
     // Starting a credit sale from zero/credit drops a past due date (server
     // rule); say so instead of leaving an alarming OVERDUE badge unexplained.
-    const staleNote = (pay !== 'Cash' && c && (Number(c.balance) || 0) <= 0 && clientOverdueDays(c) > 0)
+    const staleNote = (isCreditMode && (Number(c.balance) || 0) <= 0 && typeof clientOverdueDays === 'function' && clientOverdueDays(c) > 0)
       ? ` <span class="text-[10px] text-gray-500">· ${esc(T('sale.stale_due'))}</span>` : '';
-    if (pay !== 'Cash') {
-      box.innerHTML = prefix + `<span class="text-gray-400">${esc(T('sale.bal_owes', { amt: peso(owes) }))}</span> · <span class="text-orange-400 font-semibold">${esc(T('sale.bal_adds', { amt: peso(lastSaleTotal || 0) }))}</span>${staleNote}`;
+    if (overLimit) {
+      box.innerHTML = prefix + `<span class="text-red-400 font-bold">Exceeds credit limit (${peso(nextBal)} / ${peso(lim)})</span>`;
+    } else if (isCreditMode) {
+      const splitNote = sum.hasPaidNow ? (' (' + peso(sum.paidNow) + ' paid)') : '';
+      const limNote = lim > 0 ? (' · limit ' + peso(lim)) : '';
+      box.innerHTML = prefix + `<span class="text-gray-400">${esc(T('sale.bal_owes', { amt: peso(owes) }))}</span> · <span class="text-orange-400 font-semibold">+${peso(sum.addedToBalance)}${esc(splitNote)}</span><span class="text-gray-500">${esc(limNote)}</span>${staleNote}`;
     } else {
-      box.innerHTML = prefix + `<span class="text-gray-400">${esc(T('sale.bal_owes', { amt: peso(owes) }))}</span> · <span class="text-gray-500">${esc(T('sale.bal_cash', { name: nm }))}</span>`;
+      box.innerHTML = prefix + `<span class="text-gray-400">${esc(T('sale.bal_owes', { amt: peso(owes) }))}</span> · <span class="text-gray-500">${esc(T('sale.bal_cash', { name: c.name || '' }))}</span>`;
     }
   } catch (e) {}
 }
-// Tender/change calculator state. Tendered persists across re-renders so
-// stepping quantities mid-tender never wipes it; cleared on sale completion.
 let tendered = 0;
 let lastSaleTotal = 0;
 let lastFailedSale = null;
@@ -504,9 +584,6 @@ function updateTender() {
 function cartStep(idx, delta) {
   const c = cart[idx]; if (!c) return;
   const cap = cartStockCap(c.invId);
-  // While editing a saved sale the shelf may already hold less than what was
-  // sold. Keep the line's original quantity reachable so a step down can be
-  // undone (and never let an upward step drop the quantity below where it is).
   const orig = editingSaleInvoice ? Math.max(1, Number(c.origQty) || 1) : 1;
   const max = cap === Infinity ? 9999 : Math.max(1, cap, orig);
   c.qty = delta > 0 ? Math.max(c.qty, Math.min(c.qty + delta, max)) : Math.max(1, c.qty + delta);
@@ -525,8 +602,6 @@ function cartRemove(idx) {
     setTimeout(() => { cartRemoving = false; cart.splice(idx, 1); updateCartUI(); if (currentView === 'sale') renderSale(); }, 220);
   } else { cart.splice(idx, 1); updateCartUI(); renderSale(); }
 }
-// Add a line to the cart. When "Add item here" was tapped on a row, the new
-// line is inserted right after that row instead of at the very bottom.
 function cartAdd(line) {
   if (cartInsertAfter != null && cartInsertAfter >= 0 && cartInsertAfter < cart.length) {
     cart.splice(cartInsertAfter + 1, 0, line);
@@ -535,8 +610,6 @@ function cartAdd(line) {
   }
   cartInsertAfter = null;
 }
-// Stock cap for a cart line. Manual lines (no invId) and items no longer in
-// inventory are uncapped; everything else is capped at what the shelf has.
 function cartStockCap(invId) {
   if (invId === null || invId === undefined) return Infinity;
   const it = itemById(invId);
@@ -614,7 +687,6 @@ function addManualItem() {
   if (!name) { toast(T('manual.name_req'), 'err'); return; }
   if (isNaN(price) || price < 0) { toast(T('manual.price_req'), 'err'); return; }
   cartAdd({ invId: null, name, qty: Math.max(1, qty), price, date: validDateStr(dateEl && dateEl.value) || phoneToday() });
-  // Stay open for the next item: clear the fields, keep qty + date, refocus.
   if (nameEl) nameEl.value = '';
   if (priceEl) priceEl.value = '';
   try { if (nameEl) nameEl.focus(); } catch (e) {}
@@ -626,8 +698,6 @@ function addManualItem() {
   toast(T('sale.added_cart', { name }), 'ok');
   if (currentView === 'sale') renderSale();
 }
-// Explicit entry to a fresh sale: clears any pending in-place edit so the button
-// reads "Save sale" (not "Update sale") and saving POSTs a new sale.
 function startNewSale(presetId) {
   editingSaleInvoice = null;
   cartInsertAfter = null;
@@ -645,8 +715,6 @@ function cancelSaleEdit() {
   updateCartUI();
   showView('transactions');
 }
-// Load a recorded sale into the sale cart so its items/qty/price/discount/payment
-// can be edited in place, then saved with the same interface.
 async function editSaleFromDetail(invoiceNo) {
   let t = null;
   try { t = await apiGet('/api/transactions/' + encodeURIComponent(invoiceNo)); }
@@ -662,14 +730,11 @@ async function editSaleFromDetail(invoiceNo) {
     qty: parseFloat(it.qty) || 1, price: it.unitCost || it.price || 0,
     intRate: it.intRate || 0, date: it.date || t.date,
     variantName: it.variantName || null,
-    // Remember what was sold so cartStep can restore this quantity even when
-    // the shelf has since dropped below it.
     origQty: parseFloat(it.qty) || 1
   }));
   tendered = 0;
   saleClientPreset = cid || null;
   saleCartClient = cid;
-  // Pin the client-rate key so renderSale does not overwrite the saved per-line rates.
   saleRateClient = cid + ':' + String((c && parseFloat(c.lastRate)) || 0);
   closeQuick();
   showView('sale');
@@ -677,18 +742,23 @@ async function editSaleFromDetail(invoiceNo) {
     const ps = document.getElementById('sale-payment'); if (ps) ps.value = t.paymentMethod || 'Cash';
     const de = document.getElementById('sale-discount'); if (de) de.value = String(Math.max(0, Math.round(((t.discount || 0) - (t.scDiscount || 0)) * 100) / 100));
     const sx = document.getElementById('sale-sc'); if (sx) sx.checked = (t.scDiscount || 0) > 0;
+    const pn = document.getElementById('sale-paid-now');
+    if (pn) pn.value = (t.balanceAdded && Number(t.amountPaid) > 0) ? String(t.amountPaid) : '';
   } catch (e) {}
   renderSale();
 }
 async function submitSale() {
   if (!cart.length) return toast(T('sale.need_items'), 'err');
-  const clientSel = document.getElementById('sale-client');
-  const clientId = clientSel && clientSel.value ? parseInt(clientSel.value) : null;
+  const sum = calcSaleSummary();
+  const clientId = sum.clientId ? parseInt(sum.clientId) : null;
+  if (sum.client && Number(sum.client.creditLimit) > 0 && sum.addedToBalance > 0) {
+    const nextBal = (sum.client.balance || 0) + sum.addedToBalance;
+    if (nextBal > Number(sum.client.creditLimit) + 0.004) {
+      feelErr();
+      return toast('Credit limit exceeded (max ' + peso(sum.client.creditLimit) + ')', 'err');
+    }
+  }
   if (!takeSubmitLock('sale')) return;
-  const rate = parseFloat(document.getElementById('sale-interest')?.value) || 0;
-  const sc = (document.getElementById('sale-sc')?.checked) ? true : false;
-  const discount = Math.max(0, parseFloat(document.getElementById('sale-discount')?.value) || 0);
-  const paymentMethod = document.getElementById('sale-payment')?.value || 'Cash';
   const items = cart.map(i => {
     const it = itemById(i.invId);
     const vs = (it && it.variants) || [];
@@ -699,10 +769,12 @@ async function submitSale() {
       variantName: i.variantName || (vs.length ? vs[0].name : null)
     };
   });
-  const disc = discount + (sc ? (items.reduce((s, i) => s + i.qty * i.unitCost, 0) * 0.2) : 0);
-  // The picked client is ALWAYS linked (cash sales show in their history
-  // with no balance effect); only non-cash methods add to the balance.
-  const body = { clientId, items, paymentMethod, discount: disc };
+  const body = {
+    clientId, items, paymentMethod: sum.paymentMethod,
+    discount: sum.baseDisc, scDiscount: sum.sc,
+    useRedeemed: !!sum.useRedeemed
+  };
+  if (sum.hasPaidNow) body.amountPaid = sum.paidNow;
   const editing = editingSaleInvoice;
   try {
     if (editing) {
@@ -725,15 +797,12 @@ async function submitSale() {
     saleSuccessSheet(r.invoiceNo);
     announceClientBalance(clientId);
   } catch (e) {
-    // Cart is kept intact so nothing is lost. A failed EDIT must never offer the
-    // "retry as new sale" button (that would duplicate the invoice), so only a
-    // failed CREATE arms the retry; both surface the server's message.
     feelErr();
     const msg = (e && e.message) ? e.message : '';
     if (editing) {
       toast(msg ? T('sale.fail_generic', { msg }) : T('sale.failed_keep'), 'err');
     } else {
-      lastFailedSale = { clientId, items, paymentMethod, discount: disc };
+      lastFailedSale = body;
       toast(T('sale.failed_keep') + (msg ? ' (' + msg + ')' : ''), 'err');
     }
     if (currentView === 'sale') renderSale();
@@ -754,8 +823,6 @@ async function retrySale() {
   } catch (e) { feelErr(); toast(T('sale.still_failing', { msg: e.message }), 'err'); }
   finally { releaseSubmitLock('sale'); }
 }
-// After a client sale saves, announce their resulting balance: the visible
-// proof of what the sale did (or that a cash sale added nothing).
 async function announceClientBalance(clientId) {
   if (!clientId) return;
   try {
@@ -763,25 +830,19 @@ async function announceClientBalance(clientId) {
     if (h && h.client) toast((h.client.name || 'Client') + ' now owes ' + pesoBal(h.client.balance || 0), 'info');
   } catch (e) {}
 }
-// Pre-save receipt preview: the same bond receipt layout used for printing,
-// built from the current cart — so details can be verified before finalizing.
 function previewSaleDraft() {
   if (!cart.length) { toast(T('sale.need_items'), 'err'); return; }
-  const sub = cart.reduce((s, i) => s + (i.qty || 1) * (i.price || 0), 0);
-  const interest = cart.reduce((s, i) => s + lineIntCalc((i.qty || 1) * (i.price || 0), (i.intRate || 0), i.date), 0);
-  const sc = document.getElementById('sale-sc')?.checked ? sub * 0.2 : 0;
-  const discInput = Math.max(0, parseFloat(document.getElementById('sale-discount')?.value) || 0);
-  const grand = Math.max(0, sub + interest - discInput - sc);
-  const sel = document.getElementById('sale-client');
-  const cid = sel && sel.value ? sel.value : null;
-  const client = cid ? (data.clients || []).find(x => String(x.id) === String(cid)) : null;
+  const sum = calcSaleSummary();
   const draft = {
     invoiceNo: 'PREVIEW',
-    clientName: client ? client.name : 'Walk-in',
+    clientName: sum.client ? sum.client.name : 'Walk-in',
     createdAt: phoneToday(), date: phoneToday(),
-    items: cart.map(i => ({ description: i.name, qty: i.qty || 1, unitCost: i.price || 0, intRate: i.intRate || 0, date: i.date })),
-    subtotal: sub, totalInterest: interest, discount: discInput + sc, scDiscount: sc, grandTotal: grand,
-    paymentMethod: (document.getElementById('sale-payment') || {}).value || 'Cash'
+    items: cart.map(i => ({ description: i.name, qty: i.qty || 1, unitCost: i.price || 0, intRate: i.intRate || 0, date: i.date, variantName: i.variantName || null })),
+    subtotal: sum.sub, totalInterest: sum.interest, discount: sum.totalDisc, scDiscount: sum.sc,
+    vatExclusive: sum.vatExclusive, vatAmount: sum.vatAmount, vatRate: sum.vatFrac,
+    amountPaid: sum.paidNow, balanceAdded: sum.addedToBalance > 0,
+    grandTotal: sum.grand,
+    paymentMethod: sum.paymentMethod
   };
   showReceiptPreview(draft, { draft: true });
 }
@@ -805,14 +866,10 @@ async function printSaleReceipt(invoiceNo) {
   if (!invoiceNo) return;
   toast(T('sale.sending_print'), 'info');
   try {
-    // Direct POST, never queued: a print job fired minutes later at the
-    // counter would surprise everyone. Offline prints fail loudly instead.
     await apiPostRaw('/api/print-thermal', { transactionId: invoiceNo });
     feelOk();
     toast(T('sale.printed_ok'), 'ok');
   } catch (e) {
-    // Never dead-end: if the direct thermal printer isn't reachable/configured,
-    // open the OS printer chooser with the receipt instead of just failing.
     try {
       const t = await apiGet('/api/transactions/' + encodeURIComponent(invoiceNo));
       if (t) { systemPrintHtml(bondPrintDocument(t), 'Receipt ' + (t.invoiceNo || '')); feelOk(); return; }
@@ -820,13 +877,16 @@ async function printSaleReceipt(invoiceNo) {
     toast(T('sale.print_failed', { msg: (e && e.message) || 'Print failed' }), 'err');
   }
 }
-// ---------- counter search-add (type to add without leaving the sale) ----------
+// ---------- counter search-add ----------
 function counterSearch(q) {
   const box = document.getElementById('counter-results');
   if (!box) return;
   q = (q || '').trim().toLowerCase();
   if (q.length < 2) { box.innerHTML = ''; return; }
-  const hits = (data.inventory || []).filter(i => ((i.name || '') + ' ' + (i.sku || '') + ' ' + (i.barcode || '')).toLowerCase().includes(q) && (i.stock || 0) > 0).slice(0, 6);
+  const hits = (data.inventory || []).filter(i => {
+    const varBars = (i.variants || []).map(v => v.barcode || '').join(' ');
+    return ((i.name || '') + ' ' + (i.sku || '') + ' ' + (i.barcode || '') + ' ' + varBars).toLowerCase().includes(q) && (i.stock || 0) > 0;
+  }).slice(0, 6);
   box.innerHTML = hits.length ? hits.map(h => `
     <button onclick='counterAdd(${jsArg(h.id)})' class="w-full text-left glass-card rounded-xl px-3 py-2.5 flex items-center gap-2">
       <span class="flex-1 min-w-0"><span class="block text-sm font-medium truncate text-gray-200">${esc(h.name)}</span>
@@ -835,14 +895,17 @@ function counterSearch(q) {
     </button>`).join('')
     : `<p class="text-[11px] text-gray-500 text-center py-2">${T('sale.no_match')}</p>`;
 }
-function counterAdd(id) {
+function counterAdd(id, variantName) {
   const item = (data.inventory || []).find(i => i.id === id);
   if (!item) return;
   if ((item.stock || 0) <= 0) { feelErr(); toast(T('sale.oos_item', { name: item.name }), 'err'); return; }
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
-  const line = cart.find(c => c.invId === item.id);
+  const vs = Array.isArray(item.variants) ? item.variants : [];
+  const vn = variantName || (vs.length ? vs[0].name : null);
+  const price = variantPriceOf(item, vn);
+  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
   if (line) line.qty++;
-  else cartAdd({ invId: item.id, name: item.name, qty: 1, price: item.price || 0 });
+  else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
   updateCartUI();
   feelAdd();
   const inp = document.getElementById('counter-search');
@@ -850,7 +913,6 @@ function counterAdd(id) {
   const box = document.getElementById('counter-results');
   if (box) box.innerHTML = '';
   renderSale();
-  // keep focus so the cashier keeps typing the next item
   const again = document.getElementById('counter-search');
   if (again) { try { again.focus(); } catch (e) {} }
 }
@@ -861,9 +923,12 @@ function quickAddItem(qi) {
   if (item) {
     if ((item.stock || 0) <= 0) { feelErr(); toast(T('sale.oos_item', { name: item.name }), 'err'); return; }
     if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
-    const line = cart.find(c => c.invId === item.id);
+    const vs = Array.isArray(item.variants) ? item.variants : [];
+    const vn = vs.length ? vs[0].name : null;
+    const price = variantPriceOf(item, vn);
+    const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
     if (line) line.qty++;
-    else cartAdd({ invId: item.id, name: item.name, qty: 1, price: item.price || 0 });
+    else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
   } else {
     cartAdd({ invId: null, name: q.name, qty: 1, price: q.price || 0 });
   }
@@ -872,8 +937,6 @@ function quickAddItem(qi) {
   toast(T('sale.added', { name: q.name }), 'ok');
   if (currentView === 'sale') renderSale();
 }
-// Standalone-only: manage quick-sale presets (desktop manages them in its
-// own Backups screen; the LAN API is read-only). Gated at the call site.
 function managePresets() {
   const list = (data.quickItems || []).map(q => `
     <div class="row py-2.5 px-1">
@@ -936,13 +999,8 @@ async function deletePreset(id) {
   } catch (e) { toast(e.message, 'err'); }
 }
 // ---------- barcode scan-to-cart ----------
-// Uses the phone camera + built-in BarcodeDetector (Chrome/Edge). Plain-http
-// shop Wi-Fi blocks camera access (browser rule) — then Catalog search stays
-// the way in, and the https/Tailscale link unlocks scanning.
 let scanStream = null;
 async function scanBarcodeNative() {
-  // Native scanner (Capacitor app): full-screen camera UI with no https or
-  // browser-support requirements, so it works on plain-http shop Wi-Fi.
   const B = nativePlugin('CapacitorBarcodeScanner') || nativePlugin('BarcodeScanner');
   if (!B || typeof B.scanBarcode !== 'function') return null;
   const r = await B.scanBarcode({ hint: 9, scanButton: false, scanText: 'Point at a product barcode' });
@@ -952,7 +1010,7 @@ async function startBarcodeScan() {
   try {
     const native = await scanBarcodeNative();
     if (native) { scanToCart(native); return; }
-  } catch (e) { /* fall through to the web flow */ }
+  } catch (e) {}
   if (!('BarcodeDetector' in window)) { toast(T('scan.need_browser'), 'err'); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(T('scan.need_https'), 'err'); return; }
   try {
@@ -1000,7 +1058,14 @@ function stopBarcodeScan() {
 function scanToCart(code) {
   code = (code || '').trim();
   if (!code) return;
-  const item = (data.inventory || []).find(i => String(i.barcode || '') === code || String(i.sku || '').toLowerCase() === code.toLowerCase());
+  let matchedVar = null;
+  let item = (data.inventory || []).find(i => {
+    if (String(i.barcode || '') === code || String(i.sku || '').toLowerCase() === code.toLowerCase()) return true;
+    const vs = Array.isArray(i.variants) ? i.variants : [];
+    const mv = vs.find(v => v && v.barcode && String(v.barcode) === code);
+    if (mv) { matchedVar = mv; return true; }
+    return false;
+  });
   stopBarcodeScan();
   if (!item) {
     toast(T('sale.no_product', { code }), 'err');
@@ -1012,12 +1077,14 @@ function scanToCart(code) {
   }
   if ((item.stock || 0) <= 0) { toast(T('sale.oos_item', { name: item.name }), 'err'); return; }
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
-  const line = cart.find(c => c.invId === item.id);
+  const vs = Array.isArray(item.variants) ? item.variants : [];
+  const vn = matchedVar ? matchedVar.name : (vs.length ? vs[0].name : null);
+  const price = variantPriceOf(item, vn);
+  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
   if (line) line.qty++;
-  else cartAdd({ invId: item.id, name: item.name, qty: 1, price: item.price || 0 });
+  else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
   updateCartUI();
   feelAdd();
-  toast(T('sale.added', { name: item.name }), 'ok');
+  toast(T('sale.added', { name: item.name + (vn ? ' (' + vn + ')' : '') }), 'ok');
   if (currentView === 'sale') renderSale();
 }
-

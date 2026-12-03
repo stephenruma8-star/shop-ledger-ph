@@ -3,7 +3,7 @@
 // names and response shapes as the LAN client, so every shared view works
 // unchanged. No imports/exports: concatenated. Requires store.js first.
 const IS_STANDALONE = true;
-const STANDALONE_VERSION = '4.8.61';
+const STANDALONE_VERSION = '4.8.62';
 function isNativeApp() {
   try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; }
 }
@@ -93,7 +93,9 @@ let refreshBusy = false;
 // Standalone: one owner, always signed in. No pairing, no tokens.
 function getToken() { return 'local'; }
 function getClaim() { return ''; }
-function phoneRole() { return 'owner'; }
+function phoneRole() {
+  try { return localStorage.getItem('slpStandaloneRole') === 'cashier' ? 'cashier' : 'owner'; } catch (e) { return 'owner'; }
+}
 // Local API: same paths, same shapes, zero network.
 async function apiGet(path) {
   try {
@@ -143,8 +145,9 @@ function itemImage(item) {
 }
 function applyRoleGating() {
   try {
+    const hide = phoneRole() === 'cashier';
     document.querySelectorAll('[data-nav="reports"], [data-nav="expenses"], [data-nav="suppliers"], [data-nav="purchase-orders"]').forEach(el => {
-      el.style.display = '';
+      el.style.display = hide ? 'none' : '';
     });
   } catch (e) {}
 }
@@ -472,6 +475,7 @@ async function refreshAll() {
   } finally { refreshBusy = false; }
 }
 function syncNow() { toast(T('conn.live'), 'ok'); }
+function openSyncQueueModal() { toast(T('conn.live'), 'ok'); }
 // Dead-path guard: desktop-only flows reference the pair screen, but the
 // standalone app is always signed in (getToken() === 'local'), so this is
 // unreachable. Defined anyway so nothing can throw a ReferenceError.
@@ -632,12 +636,15 @@ function openStandaloneUpdate(url, fileName, tag, expectedSha256) {
   } catch (e) {}
   openStandaloneUpdateFallback(url);
 }
-// Silent safety net: unencrypted dated copy in Documents/ShopLedger/backups.
-// No share sheet, no password (unattended restore must just work).
+// Automatic pre-update safety backup in Documents/ShopLedger/backups.
+// Encrypted with the saved safety-backup password (stored in Android Keystore)
+// whenever configured, falling back to plain JSON only if none is set.
 async function autoPreUpdateBackup() {
   const r = await apiGet('/api/backup/export');
   if (!r || !r.backup) throw new Error('empty backup');
-  const envelope = { app: 'shop-ledger-standalone-backup', v: 1, enc: 'none', auto: 'pre-update', data: r.backup };
+  const envelope = typeof buildSafetyBackupEnvelope === 'function'
+    ? await buildSafetyBackupEnvelope(r.backup, 'pre-update')
+    : { app: 'shop-ledger-standalone-backup', v: 1, enc: 'none', auto: 'pre-update', data: r.backup };
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   const name = 'auto-pre-update-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json';
