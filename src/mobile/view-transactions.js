@@ -409,7 +409,35 @@ function buildReceiptText(t, shop) {
   L.push(shop.receiptFooter || 'Thank you for your patronage!');
   return L.join('\n');
 }
-function bondReceiptCss() {
+function bondReceiptCss(opts) {
+  const p = opts || (typeof printPrefs === 'function' ? printPrefs() : {});
+  const grid = p.grid || 'framed';
+  const zebra = p.zebra !== false;
+  const inkSaver = p.inkSaver !== false;
+  const hdrBg = p.headerTint ? '#e2e8f0' : '#fff';
+  const evenBg = zebra ? '#f8fafc' : '#ffffff';
+  const lblBg = zebra ? '#f8fafc' : '#ffffff';
+  const tblOuter = grid === 'framed'
+    ? 'border:1.5px solid #000'
+    : 'border-top:1.5px solid #000;border-bottom:1.5px solid #000;border-left:none;border-right:none';
+  const thBorder = grid === 'framed'
+    ? 'border:1px solid #000;border-bottom:1.5px solid #000'
+    : 'border:none;border-bottom:1.5px solid #000';
+  const tdBorder = grid === 'framed'
+    ? 'border:1px solid #000'
+    : (grid === 'horizontal' ? 'border:none;border-bottom:1px solid #000' : 'border:none');
+  const totOuter = grid === 'framed'
+    ? 'border:1.5px solid #000'
+    : 'border-top:1.5px solid #000;border-bottom:1.5px solid #000;border-left:none;border-right:none';
+  const totTdBorder = grid === 'framed'
+    ? 'border:1px solid #000'
+    : (grid === 'horizontal' ? 'border:none;border-bottom:1px solid #000' : 'border:none');
+  const grandCss = inkSaver
+    ? 'background:#f1f5f9;color:#000;font-weight:800;font-size:1rem;border-top:2px solid #000'
+    : 'background:#000;color:#fff;font-weight:800;font-size:1rem;border-color:#000';
+  const lastRowReset = grid === 'horizontal'
+    ? '\n.bond-receipt table.bond-table tbody tr:last-child td,.bond-receipt .bond-totals tr:last-child td{border-bottom:none}'
+    : '';
   return `.bond-receipt{background:#fff;color:#000;border:1.5px solid #000;border-radius:.5rem;padding:1rem 1.05rem;font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:13px;line-height:1.4;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility;box-shadow:0 4px 16px rgba(0,0,0,.16);text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bond-receipt *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bond-receipt .bond-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.9rem;border-bottom:2px solid #000;padding-bottom:.55rem;margin-bottom:.65rem}
@@ -421,24 +449,24 @@ function bondReceiptCss() {
 .bond-receipt .bond-meta div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px dotted #000;padding:.18rem 0}
 .bond-receipt .bond-meta span{color:#111;font-weight:600}
 .bond-receipt .bond-meta b{font-weight:700;color:#000}
-.bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.35rem 0 0;border:1.5px solid #000;table-layout:fixed}
+.bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.35rem 0 0;${tblOuter};table-layout:fixed}
 .bond-receipt table.bond-table col.c-date{width:16%}
 .bond-receipt table.bond-table col.c-desc{width:34%}
 .bond-receipt table.bond-table col.c-qty{width:11%}
 .bond-receipt table.bond-table col.c-unit{width:14%}
 .bond-receipt table.bond-table col.c-int{width:10%}
 .bond-receipt table.bond-table col.c-amt{width:15%}
-.bond-receipt table.bond-table th{background:#fff;color:#000;border:1px solid #000;border-bottom:1.5px solid #000;padding:.38rem .35rem;font-size:.76rem;font-weight:800;line-height:1.25;text-transform:uppercase;letter-spacing:.2px;text-align:left}
-.bond-receipt table.bond-table td{border:1px solid #000;color:#000;padding:.34rem .35rem;font-size:.88rem;vertical-align:top;word-break:break-word;text-align:left}
+.bond-receipt table.bond-table th{background:${hdrBg};color:#000;${thBorder};padding:.38rem .35rem;font-size:.76rem;font-weight:800;line-height:1.25;text-transform:uppercase;letter-spacing:.2px;text-align:left}
+.bond-receipt table.bond-table td{${tdBorder};color:#000;padding:.34rem .35rem;font-size:.88rem;vertical-align:top;word-break:break-word;text-align:left}
 .bond-receipt table.bond-table tbody tr:nth-child(odd){background:#ffffff}
-.bond-receipt table.bond-table tbody tr:nth-child(even){background:#f8fafc}
+.bond-receipt table.bond-table tbody tr:nth-child(even){background:${evenBg}}
 .bond-receipt table.bond-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .bond-receipt table.bond-table .bond-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.84rem}
-.bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.5rem;border:1.5px solid #000}
-.bond-receipt .bond-totals td{padding:.34rem .48rem;border:1px solid #000;color:#000;font-size:.9rem;text-align:left}
-.bond-receipt .bond-totals .lbl{background:#f8fafc;font-weight:700;color:#000}
+.bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.5rem;${totOuter}}
+.bond-receipt .bond-totals td{padding:.34rem .48rem;${totTdBorder};color:#000;font-size:.9rem;text-align:left}
+.bond-receipt .bond-totals .lbl{background:${lblBg};font-weight:700;color:#000}
 .bond-receipt .bond-totals .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bond-receipt .bond-totals tr.grand td{background:#f1f5f9;color:#000;font-weight:800;font-size:1rem;border:1px solid #000;border-top:2px solid #000}
+.bond-receipt .bond-totals tr.grand td{${grandCss}}${lastRowReset}
 .bond-receipt .bond-sign{display:flex;gap:1.6rem;margin-top:1.15rem}
 .bond-receipt .bond-sign .line{flex:1;text-align:center;border-top:1px solid #000;padding-top:.3rem;font-size:.8rem;color:#000}
 .bond-receipt .bond-foot{text-align:center;border-top:1px dashed #000;margin-top:.9rem;padding-top:.5rem;font-size:.82rem;color:#000}
@@ -515,12 +543,16 @@ function setReceiptPaper(paper) {
 function setReceiptBondSize(bondSize) {
   if (!receiptPreviewState.t) return;
   savePrintPrefs(bondSize, printPrefs().orientation);
-  showReceiptPreview(receiptPreviewState.t, { draft: receiptPreviewState.draft, paper: 'bond' });
+  preserveModalScroll(() => showReceiptPreview(receiptPreviewState.t, { draft: receiptPreviewState.draft, paper: 'bond' }));
 }
 function setReceiptOrientation(orientation) {
   if (!receiptPreviewState.t) return;
   savePrintPrefs(printPrefs().size, orientation);
-  showReceiptPreview(receiptPreviewState.t, { draft: receiptPreviewState.draft, paper: 'bond' });
+  preserveModalScroll(() => showReceiptPreview(receiptPreviewState.t, { draft: receiptPreviewState.draft, paper: 'bond' }));
+}
+function setReceiptStyle() {
+  if (!receiptPreviewState.t) return;
+  preserveModalScroll(() => showReceiptPreview(receiptPreviewState.t, { draft: receiptPreviewState.draft, paper: 'bond' }));
 }
 function printPreviewReceipt() {
   const st = receiptPreviewState;
@@ -588,6 +620,7 @@ function showReceiptPreview(t, opts) {
         ${printChoiceRow(T('receipt.paper'), [{ value: 'thermal', label: T('receipt.thermal') }, { value: 'bond', label: T('receipt.bond') }], paper, 'setReceiptPaper')}
         ${paper === 'bond' ? printChoiceRow(T('receipt.bond_size'), PRINT_PAGE_SIZES.map(sz => ({ value: sz, label: sz })), setup.size, 'setReceiptBondSize') : ''}
         ${paper === 'bond' ? printChoiceRow(T('receipt.orientation'), [{ value: 'portrait', label: T('receipt.portrait') }, { value: 'landscape', label: T('receipt.landscape') }], setup.orientation, 'setReceiptOrientation') : ''}
+        ${paper === 'bond' ? printStyleControlsHtml('setReceiptStyle()') : ''}
         ${paper === 'bond' ? `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch">${bondReceiptHtml(t, { preview: true, orientation: setup.orientation })}</div>` : `<pre class="receipt-paper">${esc(L.join('\n'))}</pre>`}
         ${draft
           ? `<button onclick="closeQuick()" class="btn btn-primary w-full">${esc(T('sale.preview_ok'))}</button>`

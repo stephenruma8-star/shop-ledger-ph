@@ -33,6 +33,32 @@
     ]
   },
   {
+    "id": "mobile-4.8.66",
+    "app": "mobile",
+    "version": "4.8.66",
+    "date": "2026-12-10",
+    "title": {
+      "en": "Print Gridlines & Style Toggles",
+      "fil": "Mga Toggle para sa Print Gridlines at Style"
+    },
+    "changes": [
+      {
+        "type": "new",
+        "text": {
+          "en": "Added live Gridlines (Framed / Horizontal / Off), Zebra shading, Ink-saver total, and Shaded header toggles to Official Receipt, Client Statement, and Blank Debt Form previews.",
+          "fil": "Nagdagdag ng live Gridlines (Framed / Horizontal / Off), Zebra shading, Ink-saver total, at Shaded header toggles sa Official Receipt, Client Statement, at Blank Debt Form."
+        }
+      },
+      {
+        "type": "improved",
+        "text": {
+          "en": "Saved print style preferences on device so system printing and PDF exports always match your selected preview style.",
+          "fil": "Naka-save ang iyong napiling print style sa device para pareho sa preview at sa aktuwal na print o PDF."
+        }
+      }
+    ]
+  },
+  {
     "id": "mobile-4.8.65",
     "app": "mobile",
     "version": "4.8.65",

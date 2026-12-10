@@ -407,16 +407,15 @@ async function loadDetailHistory() {
 }
 let statementPaper = 'bond';
 function setStatementPaper(p) { previewClientStatement(p); }
-function setStatementBondSize(size) { savePrintPrefs(size, printPrefs().orientation); previewClientStatement(statementPaper); }
-function setStatementOrientation(orientation) { savePrintPrefs(printPrefs().size, orientation); previewClientStatement(statementPaper); }
-function clientStatementBondCss() {
+function setStatementBondSize(size) { savePrintPrefs(size, printPrefs().orientation); return preserveModalScroll(() => previewClientStatement(statementPaper)); }
+function setStatementOrientation(orientation) { savePrintPrefs(printPrefs().size, orientation); return preserveModalScroll(() => previewClientStatement(statementPaper)); }
+function setStatementStyle() { return preserveModalScroll(() => previewClientStatement(statementPaper)); }
+function clientStatementBondCss(opts) {
   // Reuse the receipt bond-paper base so every printed document matches.
-  return bondReceiptCss() + `
+  return bondReceiptCss(opts) + `
 .bond-receipt.st .st-line{font-size:.78rem;color:#111;margin-top:.12rem}
 .bond-receipt.st .st-sec-title{margin:.55rem 0 .2rem;font-size:.78rem;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#000}
-.bond-receipt.st table.st-pay-table{margin-top:0;border:1.5px solid #000}
-.bond-receipt.st table.st-pay-table th{background:#fff;color:#000;border:1px solid #000;border-bottom:1.5px solid #000}
-.bond-receipt.st table.st-pay-table td{border:1px solid #000}
+.bond-receipt.st table.st-pay-table{margin-top:0}
 .bond-receipt.st table.st-pay-table tr.st-pay td{background:#f0fdf4;color:#000}
 .bond-receipt.st table.st-pay-table tr.st-pay td:first-child{border-left:3px solid #16a34a}
 .bond-receipt.st table.st-pay-table tr.st-pay td.num{color:#15803d;font-weight:700}
@@ -606,6 +605,7 @@ async function previewClientStatement(paper) {
         ${printChoiceRow(T('receipt.paper'), [{ value: 'thermal', label: T('receipt.thermal') }, { value: 'bond', label: T('receipt.bond') }], statementPaper, 'setStatementPaper')}
         ${statementPaper === 'bond' ? printChoiceRow(T('receipt.bond_size'), PRINT_PAGE_SIZES.map(sz => ({ value: sz, label: sz })), setup.size, 'setStatementBondSize') : ''}
         ${statementPaper === 'bond' ? printChoiceRow(T('receipt.orientation'), [{ value: 'portrait', label: T('receipt.portrait') }, { value: 'landscape', label: T('receipt.landscape') }], setup.orientation, 'setStatementOrientation') : ''}
+        ${statementPaper === 'bond' ? printStyleControlsHtml('setStatementStyle()') : ''}
         ${body}
         <div class="grid grid-cols-2 gap-2 mt-2">
           <button onclick="printClientStatement(${jsArg(statementPaper)})" class="btn btn-primary btn-sm">${icon('printer', 14)} ${T('txn.print')}</button>

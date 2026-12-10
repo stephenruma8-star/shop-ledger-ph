@@ -374,21 +374,57 @@ function releaseSubmitLock(key) {
 // size and orientation are remembered on the device so Print / Save PDF uses
 // the same setup the cashier last picked.
 const PRINT_PAGE_SIZES = ['A4', 'Letter', 'Legal'];
+const PRINT_GRID_MODES = ['framed', 'horizontal', 'off'];
 function printPrefs() {
   let size = 'A4';
   let orientation = 'portrait';
+  let grid = 'framed';
+  let zebra = true;
+  let inkSaver = true;
+  let headerTint = false;
   try {
     const saved = JSON.parse(localStorage.getItem('slpPrintPrefs') || 'null');
-    if (saved && PRINT_PAGE_SIZES.indexOf(saved.size) >= 0) size = saved.size;
-    if (saved && saved.orientation === 'landscape') orientation = 'landscape';
+    if (saved) {
+      if (PRINT_PAGE_SIZES.indexOf(saved.size) >= 0) size = saved.size;
+      if (saved.orientation === 'landscape') orientation = 'landscape';
+      if (PRINT_GRID_MODES.indexOf(saved.grid) >= 0) grid = saved.grid;
+      if (typeof saved.zebra === 'boolean') zebra = saved.zebra;
+      if (typeof saved.inkSaver === 'boolean') inkSaver = saved.inkSaver;
+      if (typeof saved.headerTint === 'boolean') headerTint = saved.headerTint;
+    }
   } catch (e) {}
-  return { size, orientation };
+  return { size, orientation, grid, zebra, inkSaver, headerTint };
 }
-function savePrintPrefs(size, orientation) {
-  const sz = PRINT_PAGE_SIZES.indexOf(size) >= 0 ? size : 'A4';
-  const or = orientation === 'landscape' ? 'landscape' : 'portrait';
-  try { localStorage.setItem('slpPrintPrefs', JSON.stringify({ size: sz, orientation: or })); } catch (e) {}
-  return { size: sz, orientation: or };
+function savePrintPrefs(size, orientation, extra) {
+  const cur = printPrefs();
+  const ext = extra || {};
+  const next = {
+    size: PRINT_PAGE_SIZES.indexOf(size) >= 0 ? size : cur.size,
+    orientation: orientation === 'landscape' ? 'landscape' : (orientation === 'portrait' ? 'portrait' : cur.orientation),
+    grid: PRINT_GRID_MODES.indexOf(ext.grid) >= 0 ? ext.grid : cur.grid,
+    zebra: typeof ext.zebra === 'boolean' ? ext.zebra : cur.zebra,
+    inkSaver: typeof ext.inkSaver === 'boolean' ? ext.inkSaver : cur.inkSaver,
+    headerTint: typeof ext.headerTint === 'boolean' ? ext.headerTint : cur.headerTint
+  };
+  try { localStorage.setItem('slpPrintPrefs', JSON.stringify(next)); } catch (e) {}
+  return next;
+}
+function savePrintStylePref(patch) {
+  const cur = printPrefs();
+  return savePrintPrefs(cur.size, cur.orientation, patch);
+}
+function preserveModalScroll(renderFn) {
+  const getBox = () => (typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector('#modal-root .glass-card') : null);
+  const box = getBox();
+  const top = box ? box.scrollTop : 0;
+  const restore = () => {
+    const nextBox = getBox();
+    if (nextBox && top > 0) nextBox.scrollTop = top;
+  };
+  const res = renderFn.call(null);
+  if (res && typeof res.then === 'function') return res.then(() => { restore(); });
+  restore();
+  return res;
 }
 function printPageRule(size, orientation) {
   const sz = PRINT_PAGE_SIZES.indexOf(size) >= 0 ? size : 'A4';
@@ -404,7 +440,27 @@ function printPageFromHtml(html) {
 // Shared pill-row used by both previews so paper, size and orientation
 // controls look and behave the same everywhere.
 function printChoiceRow(label, choices, active, fnName) {
-  return `<div class="mb-2"><div class="text-[10px] uppercase tracking-wider text-gray-500 mb-1">${esc(label)}</div><div class="flex gap-1 p-1 rounded-xl" style="background:rgba(255,255,255,.05)">${choices.map(c => `<button onclick="${fnName}('${escAttr(c.value)}')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold" style="${active === c.value ? 'background:rgba(59,130,246,.9);color:#fff' : 'background:transparent;color:#94a3b8'}">${esc(c.label)}</button>`).join('')}</div></div>`;
+  return `<div class="mb-2"><div class="text-[10px] uppercase tracking-wider text-gray-500 mb-1">${esc(label)}</div><div class="flex gap-1 p-1 rounded-xl bg-white/5">${choices.map(c => `<button onclick="${fnName}('${escAttr(c.value)}')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold ${active === c.value ? 'bg-blue-600 text-white' : 'text-gray-400'}">${esc(c.label)}</button>`).join('')}</div></div>`;
+}
+function printStyleControlsHtml(rerenderCall) {
+  const p = printPrefs();
+  const chip = (label, active, gridVal) =>
+    `<button onclick="savePrintStylePref({grid:'${gridVal}'});${rerenderCall}" class="flex-1 py-1.5 rounded-lg text-xs font-semibold ${active ? 'bg-blue-600 text-white' : 'text-gray-400'}">${esc(label)}</button>`;
+  const tog = (label, active, key) =>
+    `<button onclick="savePrintStylePref({${key}:${!active}});${rerenderCall}" class="py-1.5 px-2 rounded-lg text-xs font-semibold border flex items-center justify-between gap-1 ${active ? 'bg-blue-500/15 border-blue-500/50 text-blue-400' : 'bg-white/5 border-white/10 text-gray-400'}"><span>${esc(label)}</span><span>${active ? 'ON' : 'OFF'}</span></button>`;
+  return `<div class="mb-2">
+    <div class="text-[10px] uppercase tracking-wider text-gray-500 mb-1">Gridlines &amp; Style</div>
+    <div class="flex gap-1 p-1 rounded-xl bg-white/5 mb-1.5">
+      ${chip('Framed', p.grid === 'framed', 'framed')}
+      ${chip('Horizontal', p.grid === 'horizontal', 'horizontal')}
+      ${chip('Off', p.grid === 'off', 'off')}
+    </div>
+    <div class="grid grid-cols-3 gap-1.5">
+      ${tog('Zebra', p.zebra, 'zebra')}
+      ${tog('Ink-saver', p.inkSaver, 'inkSaver')}
+      ${tog('Shaded hdr', p.headerTint, 'headerTint')}
+    </div>
+  </div>`;
 }
 // MM/DD/YY for narrow bond-paper columns; calculations keep the raw ISO date.
 function bondShortDate(v) {

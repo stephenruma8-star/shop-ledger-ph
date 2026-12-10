@@ -31,28 +31,47 @@ function setDebtRowCount(n) {
   try { localStorage.setItem('debtRowCount', String(Math.max(1, Math.min(99, parseInt(n) || 10)))); } catch (e) {}
 }
 // Pure: full printable HTML document. Tested in Node (test-debtform).
-function buildDebtFormHTML(shopName, cols, rowCount, orientation, dateStr) {
+function buildDebtFormHTML(shopName, cols, rowCount, orientation, dateStr, stylePrefs) {
   const pick = (Array.isArray(cols) && cols.length ? cols : DEBT_FORM_COLS.map(c => c.key))
     .map(k => DEBT_FORM_COLS.find(c => c.key === k)).filter(Boolean);
   const rows = Math.max(1, Math.min(99, parseInt(rowCount) || 10));
   const land = orientation === 'landscape';
+  const sp = stylePrefs || (typeof printPrefs === 'function' ? printPrefs() : {});
+  const grid = sp.grid || 'framed';
+  const zebra = sp.zebra !== false;
+  const inkSaver = sp.inkSaver !== false;
+  const hdrBg = sp.headerTint ? '#e2e8f0' : '#ffffff';
+  const tblOuter = grid === 'framed'
+    ? 'border:1.5px solid #000000'
+    : 'border-top:1.5px solid #000000;border-bottom:1.5px solid #000000;border-left:none;border-right:none';
+  const thBorder = grid === 'framed'
+    ? 'border:1px solid #000000;border-bottom:1.5px solid #000000'
+    : 'border:none;border-bottom:1.5px solid #000000';
+  const tdBorder = grid === 'framed'
+    ? 'border:1px solid #000000'
+    : (grid === 'horizontal' ? 'border:none;border-bottom:1px solid #000000' : 'border:none');
+  const evenBg = zebra ? '#f8fafc' : '#ffffff';
+  const lastReset = grid === 'horizontal' ? 'tbody tr:last-child td{border-bottom:none}' : '';
+  const totalBoxStyle = inkSaver
+    ? 'background:#f1f5f9;color:#000000;border:1.5px solid #000000;padding:3px 8px'
+    : 'background:#000000;color:#ffffff;border:1.5px solid #000000;padding:3px 8px';
   const cell = (tag, c, inner) => {
     const align = c.key === 'qty' || c.key === 'signature' ? 'center' : (['amount', 'payment', 'interest', 'balance'].includes(c.key) ? 'right' : 'left');
-    return `<${tag} style="border:1px solid #000000;${tag === 'th' ? 'border-bottom:1.5px solid #000000;background:#ffffff;color:#000000;font-size:11px;font-weight:800;padding:5px 4px;' : 'padding:4px 5px;height:26px;font-size:11.5px;color:#000000;'}text-align:${align};">${inner}</${tag}>`;
+    return `<${tag} style="${tag === 'th' ? thBorder + ';background:' + hdrBg + ';color:#000000;font-size:11px;font-weight:800;padding:5px 4px;' : tdBorder + ';padding:4px 5px;height:26px;font-size:11.5px;color:#000000;'}text-align:${align};">${inner}</${tag}>`;
   };
-  const head = `<tr><th style="border:1px solid #000000;border-bottom:1.5px solid #000000;padding:5px 4px;background:#ffffff;color:#000000;width:24px;font-size:11px;font-weight:800;text-align:center">#</th>`
+  const head = `<tr><th style="${thBorder};padding:5px 4px;background:${hdrBg};color:#000000;width:24px;font-size:11px;font-weight:800;text-align:center">#</th>`
     + pick.map(c => cell('th', c, c.label)).join('') + '</tr>';
   let body = '';
   for (let i = 0; i < rows; i++) {
-    body += `<tr><td style="border:1px solid #000000;text-align:center;font-size:11.5px;color:#000000;padding:4px">${i + 1}</td>`
+    body += `<tr><td style="${tdBorder};text-align:center;font-size:11.5px;color:#000000;padding:4px">${i + 1}</td>`
       + pick.map(c => cell('td', c, '')).join('') + '</tr>';
   }
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Debt Record Form</title>'
-    + `<style>body{font-family:Arial,Helvetica,sans-serif;color:#000000;padding:16px;font-size:12px;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility}table{width:100%;border-collapse:collapse;border:1.5px solid #000000;font-size:11.5px}tbody tr:nth-child(even) td{background:#f8fafc}@page{size:${land ? 'landscape' : 'portrait'};margin:10mm 12mm}</style></head><body>`
+    + `<style>body{font-family:Arial,Helvetica,sans-serif;color:#000000;padding:16px;font-size:12px;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility}table{width:100%;border-collapse:collapse;${tblOuter};font-size:11.5px}tbody tr:nth-child(even) td{background:${evenBg}}${lastReset}@page{size:${land ? 'landscape' : 'portrait'};margin:10mm 12mm}</style></head><body>`
     + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1.5px solid #000000;padding-bottom:6px"><h2 style="font-size:15px;margin:0;color:#000000">Debt Record Form — ${esc(shopName || 'Shop Ledger PH')}</h2><span style="font-size:12px;color:#000000">Date: _______________</span></div>`
     + `<div style="margin-bottom:8px;font-size:12.5px;color:#000000">Client Name: <span style="display:inline-block;width:250px;border-bottom:1px solid #000000">&nbsp;</span></div>`
     + `<table><thead>${head}</thead><tbody>${body}</tbody></table>`
-    + `<div style="margin-top:8px;font-size:11.5px;display:flex;justify-content:space-between;color:#000000"><span>Prepared by: _________________</span><span><b>Total Amount: P__________</b></span><span>Date: ${String(dateStr || '')}</span></div>`
+    + `<div style="margin-top:8px;font-size:11.5px;display:flex;justify-content:space-between;align-items:center;color:#000000"><span>Prepared by: _________________</span><span style="${totalBoxStyle}"><b>Total Amount: P__________</b></span><span>Date: ${String(dateStr || '')}</span></div>`
     + '</body></html>';
 }
 function openDebtFormSetup() {
@@ -93,18 +112,25 @@ function debtFormRows(d) {
   const el = document.getElementById('debt-form-rc');
   if (el) el.textContent = getDebtRowCount();
 }
+let debtFormOrientation = 'portrait';
+function setDebtFormStyle() {
+  if (typeof preserveModalScroll === 'function') preserveModalScroll(() => previewDebtForm(debtFormOrientation));
+  else previewDebtForm(debtFormOrientation);
+}
 function previewDebtForm(orientation) {
+  debtFormOrientation = orientation === 'landscape' ? 'landscape' : 'portrait';
   const s = (typeof data !== 'undefined' && data.settings) || {};
   const d = new Date();
   const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const html = buildDebtFormHTML(s.shopName, getDebtFormCols(), getDebtRowCount(), orientation, today);
+  const html = buildDebtFormHTML(s.shopName, getDebtFormCols(), getDebtRowCount(), debtFormOrientation, today);
   window.__lastDebtForm = html;
   const frame = `<iframe title="Debt form preview" sandbox="" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" style="width:100%;height:52vh;height:52dvh;background:#fff;border-radius:.75rem;border:1px solid rgba(255,255,255,.1)"></iframe>`;
   document.getElementById('modal-root').innerHTML = `
     <div class="fixed inset-0 bg-black/70 z-[45] flex items-end sm:items-center justify-center fade-in" onclick="if(event.target===this)closeQuick()">
       <div class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 pb-6 slide-up glass-card" style="max-height:94vh;max-height:94dvh;overflow-y:auto" onclick="event.stopPropagation()">
         <div class="grabber mb-3" style="margin-bottom:.9rem"></div>
-        <h3 class="font-bold text-gray-100 text-sm mb-3">Debt form (${orientation})</h3>
+        <h3 class="font-bold text-gray-100 text-sm mb-3">Debt form (${debtFormOrientation})</h3>
+        ${typeof printStyleControlsHtml === 'function' ? printStyleControlsHtml('setDebtFormStyle()') : ''}
         ${frame}
         <div class="grid grid-cols-2 gap-2 mt-3">
           <button onclick="shareDebtForm()" class="btn btn-primary btn-sm">${icon('upload', 14)} Save / Print</button>

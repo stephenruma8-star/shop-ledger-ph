@@ -41,6 +41,11 @@ const count = (html, sub) => html.split(sub).length - 1;
   ok(count(h0, '<tr>') === 11, 'row count 0 falls back to 10 like desktop');
   const hx = s.buildDebtFormHTML('<b>X</b>', null, 1, 'portrait', '');
   ok(!hx.includes('<b>X</b>'), 'no raw HTML injection of shop name');
+  ok(hx.includes('border:1.5px solid #000000') && hx.includes('background:#ffffff'), 'default debt form uses framed black gridlines and uncolored header');
+  const hh = s.buildDebtFormHTML('S', ['date', 'amount'], 2, 'portrait', '', { grid: 'horizontal', zebra: false, inkSaver: false, headerTint: true });
+  ok(hh.includes('border-left:none;border-right:none') && hh.includes('background:#e2e8f0') && hh.includes('background:#000000;color:#ffffff'), 'debt form honors horizontal/zebra/inkSaver/headerTint toggles');
+  const ho = s.buildDebtFormHTML('S', ['date'], 1, 'portrait', '', { grid: 'off' });
+  ok(ho.includes('border:none;padding:4px 5px'), 'debt form honors grid off toggle');
 }
 
 console.log(`\nDEBT FORM SMOKE: ${pass} passed, ${fail} failed`);

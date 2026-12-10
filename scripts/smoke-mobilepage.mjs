@@ -783,6 +783,14 @@ try {
     ok(String(gcall(`clientStatementBondBody({ client: { name: 'Maria', balance: 100 }, sales: [{ grandTotal: 100, status: 'pending' }], payments: [] })`)).includes('Unpaid'), 'statement indicates unpaid status at bottom');
     ok(stmtHtml.includes('findPrinterForStatement') && stmtHtml.includes('bond-sign'), 'statement preview matches receipt Find printer and signature controls');
     ok(stmtHtml.includes('print-color-adjust:exact') && stmtHtml.includes('table.bond-table td{border:1px solid #000') && stmtHtml.includes('table.bond-table th{background:#fff'), 'statement preview enforces pure black crisp gridlines and uncolored header');
+    ok(stmtHtml.includes('setStatementStyle()') && stmtHtml.includes('Ink-saver') && stmtHtml.includes('Shaded hdr'), 'statement preview exposes gridlines and style toggles');
+    gcall(`savePrintStylePref({ grid: 'horizontal', zebra: false, inkSaver: false, headerTint: true })`);
+    await gcall(`setStatementStyle()`);
+    const toggledStmt = getEl('modal-root').innerHTML;
+    ok(toggledStmt.includes('border-left:none;border-right:none') && toggledStmt.includes('background:#e2e8f0') && toggledStmt.includes('background:#000;color:#fff'), 'statement toggles update CSS live');
+    ok(String(storage.get('slpPrintPrefs')).includes('"grid":"horizontal"') && String(storage.get('slpPrintPrefs')).includes('"headerTint":true'), 'print style toggles persist to device prefs');
+    gcall(`savePrintStylePref({ grid: 'framed', zebra: true, inkSaver: true, headerTint: false })`);
+    await gcall(`setStatementStyle()`);
     ok(String(gcall(`(() => { const prev = data.settings.receiptHeaderText; data.settings.receiptHeaderText = 'VAT TIN 123'; try { return clientStatementBondBody({ client: { name: 'Maria', balance: 0 }, sales: [], payments: [] }); } finally { data.settings.receiptHeaderText = prev; } })()`)).includes('VAT TIN 123'), 'statement header includes receiptHeaderText');
     ok(String(gcall(`clientStatusInfo({ balance: 100, dueDate: '2000-01-01' }).label`)).includes('OVERDUE'), 'overdue client status derives from the due date');
     ok(String(gcall(`clientStatusInfo({ balance: 0 }).label`)) === 'PAID', 'paid client status');
@@ -970,6 +978,11 @@ try {
   ok(getEl('modal-root').innerHTML.includes('findPrinterForReceipt'), 'receipt preview offers Find printer');
   ok(gget(`receiptPreviewState.paper`) === 'bond', 'receipt preview opens in bond layout by default');
   ok(getEl('modal-root').innerHTML.includes('setReceiptBondSize') && getEl('modal-root').innerHTML.includes('setReceiptOrientation'), 'receipt preview exposes size + orientation controls');
+  ok(getEl('modal-root').innerHTML.includes('setReceiptStyle()'), 'receipt preview exposes gridlines & style toggles');
+  gcall(`previewDebtForm('portrait')`);
+  ok(getEl('modal-root').innerHTML.includes('setDebtFormStyle()') && getEl('modal-root').innerHTML.includes('Ink-saver'), 'debt form preview exposes gridlines & style toggles');
+  await gcall(`closeQuick()`);
+  await gcall(`showReceiptPreview({ invoiceNo: 'INV-00001', items: [], subtotal: 0, grandTotal: 0, paymentMethod: 'Cash' })`);
   ok(String(gcall(`bondPrintDocument({ invoiceNo: 'INV-00001', items: [], subtotal: 0, grandTotal: 0 })`)).includes('size:Legal landscape'), 'receipt print reuses the remembered page setup');
   await gcall(`setReceiptBondSize('A4')`);
   await gcall(`setReceiptOrientation('portrait')`);
