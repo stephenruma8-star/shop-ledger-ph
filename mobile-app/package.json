@@ -6,6 +6,7 @@
   "scripts": {
     "sync": "node scripts/sync-phone-ui.mjs",
     "sync:check": "node scripts/sync-phone-ui.mjs --check",
+    "sync:android": "node scripts/sync-android-resources.mjs",
     "open:android": "npx cap open android"
   },
   "dependencies": {

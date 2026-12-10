@@ -131,6 +131,17 @@ body.day .text-red-400{color:#b91c1c!important}
 body.day .text-amber-400{color:#b45309!important}
 body.day .text-orange-400{color:#c2410c!important}
 body.day .text-blue-300,body.day .text-blue-400{color:#1d4ed8!important}
+body.day .text-red-300{color:#b91c1c!important}
+body.day .text-amber-300{color:#b45309!important}
+body.day .text-emerald-300,body.day .text-emerald-400{color:#15803d!important}
+body.day .bg-white\/5{background:rgba(15,23,42,.05)!important}
+body.day .bg-white\/10{background:rgba(15,23,42,.09)!important}
+body.day .border-white\/5{border-color:rgba(15,23,42,.07)!important}
+body.day .border-white\/10{border-color:rgba(15,23,42,.12)!important}
+body.day .border-white\/15{border-color:rgba(15,23,42,.16)!important}
+body.day .bg-gray-800{background:#f1f5f9!important}
+body.day .bg-gray-800\/60{background:#e2e8f0!important}
+body.day select option{background:#fff;color:#0f172a}
 body.big-text{font-size:17.5px}
 body.big-text .text-\[10px\]{font-size:12px!important}
 body.big-text .text-\[9px\]{font-size:11px!important}
@@ -689,26 +700,7 @@ function buildStatementText(client, sales, payments) {
 // ---------- receipt sharing ----------
 // Plain-text receipt any messenger accepts. Chain: native Share sheet →
 // Web Share API → clipboard, whichever this phone supports.
-function buildReceiptText(t, shop) {
-  t = t || {}; shop = shop || {};
-  const L = [];
-  L.push(shop.shopName || 'Shop Ledger PH');
-  if (shop.shopAddress) L.push(shop.shopAddress);
-  if (shop.shopContact) L.push(shop.shopContact);
-  L.push('--------------------------------');
-  L.push('Invoice: ' + (t.invoiceNo || 'N/A'));
-  L.push('Date: ' + (t.createdAt || t.date || ''));
-  if (t.clientName && t.clientName !== 'Walk-in') L.push('Client: ' + t.clientName);
-  (t.items || []).forEach(it => {
-    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
-    const p = it.unitCost || it.price || 0;
-    L.push(`${it.description || 'Item'}  ${q} x ${peso(p)} = ${peso(q * p)}`);
-  });
-  L.push('--------------------------------');
-  L.push('TOTAL: ' + peso(t.grandTotal) + ' (' + (t.paymentMethod || 'Cash') + ')');
-  L.push(shop.receiptFooter || 'Thank you for your patronage!');
-  return L.join('\n');
-}
+// buildReceiptText() lives in shared view-transactions.js so LAN and Standalone stay in parity.
 // Submit locks: a double-tapped Save must never post twice (double sales,
 // double payments). Keyed per flow; always released in a finally block.
 const submitLocks = {};
@@ -1470,14 +1462,21 @@ function queueOp(path, body, method) {
 function queueSummaryText(op) {
   const p = String((op && op.path) || '');
   const b = (op && op.body) || {};
+  if (p.indexOf('/api/sales/settle-item') === 0) return 'Settle item · ' + (b.invoiceNo || '');
   if (p.indexOf('/api/sales') === 0) {
     const items = Array.isArray(b.items) ? b.items : [];
     const total = items.reduce((s, i) => s + ((Number(i.qty) || 1) * (Number(i.unitCost) || 0)), 0) - (Number(b.discount) || 0);
     return 'Sale (' + items.length + ' items) · ' + peso(Math.max(0, total));
   }
-  if (p.indexOf('/api/payments') === 0) return 'Payment · ' + peso(b.amount || 0);
-  if (p.indexOf('/api/clients') === 0) return 'Client · ' + (b.name || '');
+  if (p.indexOf('/api/payments') === 0) return op.method === 'DELETE' ? 'Delete payment' : 'Payment · ' + peso(b.amount || 0);
+  if (p.indexOf('/api/inventory/adjust') === 0) return 'Stock adjust · ' + (b.stock != null ? b.stock : '');
+  if (p.indexOf('/api/inventory/import') === 0) return 'Inventory import (' + (Array.isArray(b.items) ? b.items.length : 0) + ' items)';
+  if (p.indexOf('/api/inventory') === 0) return 'Inventory · ' + (b.name || (op.method === 'DELETE' ? 'Delete item' : 'Update'));
+  if (p.indexOf('/api/clients') === 0) return 'Client · ' + (b.name || (op.method === 'DELETE' ? 'Delete' : ''));
   if (p.indexOf('/api/expenses') === 0) return 'Expense · ' + (b.description || b.category || '') + ' ' + peso(b.amount || 0);
+  if (p.indexOf('/api/interest/apply') === 0) return 'Apply overdue interest';
+  if (p.indexOf('/api/returns') === 0) return 'Return · ' + (b.invoiceNo || '');
+  if (p.indexOf('/api/void') === 0) return 'Void · ' + (b.invoiceNo || '');
   return (op.method || 'POST') + ' ' + p;
 }
 let flushPromise = null;
@@ -5846,7 +5845,7 @@ function importInventoryCsv() {
           unit: get(iUnit) || 'pcs', expiryDate: get(iExp)
         };
       });
-      const r = await apiPost('/api/inventory/import', { items: rows });
+      const r = await apiPostRaw('/api/inventory/import', { items: rows });
       feelSale();
       toast('Imported ' + (r.added || 0) + ' items' + ((r.skipped || 0) ? ' (' + r.skipped + ' skipped)' : ''), 'ok');
       await refreshAll();
@@ -6442,6 +6441,51 @@ function receiptLines(t) {
   L.push('');
   L.push(center(s.receiptFooter || 'Thank you for your patronage!'));
   return L;
+}
+/** Builds a readable plain-text receipt (shared across LAN and Standalone Share/Copy). */
+function buildReceiptText(t, shop) {
+  t = t || {}; shop = shop || {};
+  const L = [];
+  if (shop.receiptHeaderText) L.push(shop.receiptHeaderText);
+  L.push(shop.shopName || 'Shop Ledger PH');
+  if (shop.shopAddress) L.push(shop.shopAddress);
+  if (shop.shopContact) L.push(shop.shopContact);
+  L.push('--------------------------------');
+  L.push('OFFICIAL RECEIPT');
+  if (t.status === 'voided') L.push('*** VOIDED ***');
+  if (t.status === 'return') L.push('*** RETURN ***');
+  L.push('Invoice: ' + (t.invoiceNo || 'N/A'));
+  L.push('Date: ' + (t.createdAt || t.date || ''));
+  if (t.clientName && t.clientName !== 'Walk-in') L.push('Client: ' + t.clientName);
+  L.push('--------------------------------');
+  (t.items || []).forEach(it => {
+    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
+    const p = it.unitCost || it.price || 0;
+    const amt = Number(it.amount) || (q * p);
+    const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
+    const intTxt = Number(it.intRate) > 0 ? ' (+' + it.intRate + '%)' : '';
+    L.push(`${label}  ${q} x ${peso(p)}${intTxt} = ${peso(amt)}`);
+  });
+  L.push('--------------------------------');
+  if (t.subtotal != null) L.push('Subtotal: ' + peso(t.subtotal));
+  if (Number(t.totalInterest) > 0) L.push('Interest: ' + peso(t.totalInterest));
+  const scEx = Number(t.scDiscount) || 0;
+  const extraEx = Math.max(0, (Number(t.discount) || 0) - scEx);
+  if (scEx > 0) L.push('SC/PWD 20%: -' + peso(scEx));
+  if (extraEx > 0) L.push('Discount: -' + peso(extraEx));
+  if (Number(t.vatExclusive) > 0) {
+    L.push('VAT Excl: ' + peso(t.vatExclusive));
+    L.push('VAT (' + ((Number(t.vatRate) || 0) * 100).toFixed(0) + '%): ' + peso(t.vatAmount));
+  }
+  L.push('TOTAL: ' + peso(t.grandTotal) + ' (' + (t.paymentMethod || 'Cash') + ')');
+  if (t.balanceAdded && Number(t.amountPaid) > 0) {
+    L.push('Paid now: ' + peso(t.amountPaid));
+    L.push('Added to Bal: ' + peso(Math.max(0, (t.grandTotal || 0) - (Number(t.amountPaid) || 0))));
+  }
+  const cashier = t.cashierName || shop.cashierName;
+  if (cashier) L.push('Cashier: ' + cashier);
+  L.push(shop.receiptFooter || 'Thank you for your patronage!');
+  return L.join('\n');
 }
 function bondReceiptCss() {
   return `.bond-receipt{background:#fff;color:#0f172a;border:1px solid #94a3b8;border-radius:.7rem;padding:1rem 1.05rem;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18);text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}

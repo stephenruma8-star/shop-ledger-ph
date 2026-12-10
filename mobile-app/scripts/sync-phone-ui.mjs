@@ -16,14 +16,14 @@ const files = [
   ['src/renderer/mobile.html', 'index.html'],
   ['src/renderer/manifest.webmanifest', 'manifest.webmanifest'],
   ['src/renderer/assets/tailwind.css', 'assets/tailwind.css'],
-  ['src/renderer/assets/icon.png', 'assets/icon.png'],
+  ['mobile-app/assets/icon.png', 'assets/icon.png'],
 ];
 // The phone page also references these by absolute path (/manifest…,
 // /assets/…) which resolves to www/ root in the native shell — mirror them.
 const rootMirrors = [
   ['src/renderer/manifest.webmanifest', 'manifest.webmanifest'],
   ['src/renderer/assets/tailwind.css', 'assets/tailwind.css'],
-  ['src/renderer/assets/icon.png', 'assets/icon.png'],
+  ['mobile-app/assets/icon.png', 'assets/icon.png'],
   ['src/renderer/assets/pwa-192.png', 'assets/pwa-192.png'],
   ['src/renderer/assets/pwa-512.png', 'assets/pwa-512.png'],
 ];

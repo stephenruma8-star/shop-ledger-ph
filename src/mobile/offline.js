@@ -26,14 +26,21 @@ function queueOp(path, body, method) {
 function queueSummaryText(op) {
   const p = String((op && op.path) || '');
   const b = (op && op.body) || {};
+  if (p.indexOf('/api/sales/settle-item') === 0) return 'Settle item · ' + (b.invoiceNo || '');
   if (p.indexOf('/api/sales') === 0) {
     const items = Array.isArray(b.items) ? b.items : [];
     const total = items.reduce((s, i) => s + ((Number(i.qty) || 1) * (Number(i.unitCost) || 0)), 0) - (Number(b.discount) || 0);
     return 'Sale (' + items.length + ' items) · ' + peso(Math.max(0, total));
   }
-  if (p.indexOf('/api/payments') === 0) return 'Payment · ' + peso(b.amount || 0);
-  if (p.indexOf('/api/clients') === 0) return 'Client · ' + (b.name || '');
+  if (p.indexOf('/api/payments') === 0) return op.method === 'DELETE' ? 'Delete payment' : 'Payment · ' + peso(b.amount || 0);
+  if (p.indexOf('/api/inventory/adjust') === 0) return 'Stock adjust · ' + (b.stock != null ? b.stock : '');
+  if (p.indexOf('/api/inventory/import') === 0) return 'Inventory import (' + (Array.isArray(b.items) ? b.items.length : 0) + ' items)';
+  if (p.indexOf('/api/inventory') === 0) return 'Inventory · ' + (b.name || (op.method === 'DELETE' ? 'Delete item' : 'Update'));
+  if (p.indexOf('/api/clients') === 0) return 'Client · ' + (b.name || (op.method === 'DELETE' ? 'Delete' : ''));
   if (p.indexOf('/api/expenses') === 0) return 'Expense · ' + (b.description || b.category || '') + ' ' + peso(b.amount || 0);
+  if (p.indexOf('/api/interest/apply') === 0) return 'Apply overdue interest';
+  if (p.indexOf('/api/returns') === 0) return 'Return · ' + (b.invoiceNo || '');
+  if (p.indexOf('/api/void') === 0) return 'Void · ' + (b.invoiceNo || '');
   return (op.method || 'POST') + ' ' + p;
 }
 let flushPromise = null;

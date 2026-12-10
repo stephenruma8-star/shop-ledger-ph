@@ -273,27 +273,7 @@ function buildStatementText(client, sales, payments) {
   L.push(T('cli.stmt_balance', { amt: pesoBal(client.balance) }));
   return L.join('\n');
 }
-function buildReceiptText(t, shop) {
-  t = t || {}; shop = shop || {};
-  const L = [];
-  if (shop.receiptHeaderText) L.push(shop.receiptHeaderText);
-  L.push(shop.shopName || 'Shop Ledger PH');
-  if (shop.shopAddress) L.push(shop.shopAddress);
-  if (shop.shopContact) L.push(shop.shopContact);
-  L.push('--------------------------------');
-  L.push('Invoice: ' + (t.invoiceNo || 'N/A'));
-  L.push('Date: ' + (t.createdAt || t.date || ''));
-  if (t.clientName && t.clientName !== 'Walk-in') L.push('Client: ' + t.clientName);
-  (t.items || []).forEach(it => {
-    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
-    const p = it.unitCost || it.price || 0;
-    L.push(`${it.description || 'Item'}  ${q} x ${peso(p)} = ${peso(q * p)}`);
-  });
-  L.push('--------------------------------');
-  L.push('TOTAL: ' + peso(t.grandTotal) + ' (' + (t.paymentMethod || 'Cash') + ')');
-  L.push(shop.receiptFooter || 'Thank you for your patronage!');
-  return L.join('\n');
-}
+// buildReceiptText() lives in shared view-transactions.js so LAN and Standalone stay in parity.
 const submitLocks = {};
 function takeSubmitLock(key) {
   try {

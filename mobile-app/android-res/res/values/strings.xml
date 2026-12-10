@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shop Ledger PH</string>
+    <string name="title_activity_main">Shop Ledger PH</string>
+    <string name="package_name">ph.shopledger.mobile</string>
+    <string name="custom_url_scheme">ph.shopledger.mobile</string>
+</resources>

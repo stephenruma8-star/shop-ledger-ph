@@ -1,0 +1,9 @@
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+include ':shop-printer'
+project(':shop-printer').projectDir = new File('../plugins/shop-printer/android')
+include ':shop-updater'
+project(':shop-updater').projectDir = new File('../plugins/shop-updater/android')
+
+apply from: 'capacitor.settings.gradle'

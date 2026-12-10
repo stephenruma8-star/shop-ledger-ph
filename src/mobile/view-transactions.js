@@ -352,6 +352,51 @@ function receiptLines(t) {
   L.push(center(s.receiptFooter || 'Thank you for your patronage!'));
   return L;
 }
+/** Builds a readable plain-text receipt (shared across LAN and Standalone Share/Copy). */
+function buildReceiptText(t, shop) {
+  t = t || {}; shop = shop || {};
+  const L = [];
+  if (shop.receiptHeaderText) L.push(shop.receiptHeaderText);
+  L.push(shop.shopName || 'Shop Ledger PH');
+  if (shop.shopAddress) L.push(shop.shopAddress);
+  if (shop.shopContact) L.push(shop.shopContact);
+  L.push('--------------------------------');
+  L.push('OFFICIAL RECEIPT');
+  if (t.status === 'voided') L.push('*** VOIDED ***');
+  if (t.status === 'return') L.push('*** RETURN ***');
+  L.push('Invoice: ' + (t.invoiceNo || 'N/A'));
+  L.push('Date: ' + (t.createdAt || t.date || ''));
+  if (t.clientName && t.clientName !== 'Walk-in') L.push('Client: ' + t.clientName);
+  L.push('--------------------------------');
+  (t.items || []).forEach(it => {
+    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
+    const p = it.unitCost || it.price || 0;
+    const amt = Number(it.amount) || (q * p);
+    const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
+    const intTxt = Number(it.intRate) > 0 ? ' (+' + it.intRate + '%)' : '';
+    L.push(`${label}  ${q} x ${peso(p)}${intTxt} = ${peso(amt)}`);
+  });
+  L.push('--------------------------------');
+  if (t.subtotal != null) L.push('Subtotal: ' + peso(t.subtotal));
+  if (Number(t.totalInterest) > 0) L.push('Interest: ' + peso(t.totalInterest));
+  const scEx = Number(t.scDiscount) || 0;
+  const extraEx = Math.max(0, (Number(t.discount) || 0) - scEx);
+  if (scEx > 0) L.push('SC/PWD 20%: -' + peso(scEx));
+  if (extraEx > 0) L.push('Discount: -' + peso(extraEx));
+  if (Number(t.vatExclusive) > 0) {
+    L.push('VAT Excl: ' + peso(t.vatExclusive));
+    L.push('VAT (' + ((Number(t.vatRate) || 0) * 100).toFixed(0) + '%): ' + peso(t.vatAmount));
+  }
+  L.push('TOTAL: ' + peso(t.grandTotal) + ' (' + (t.paymentMethod || 'Cash') + ')');
+  if (t.balanceAdded && Number(t.amountPaid) > 0) {
+    L.push('Paid now: ' + peso(t.amountPaid));
+    L.push('Added to Bal: ' + peso(Math.max(0, (t.grandTotal || 0) - (Number(t.amountPaid) || 0))));
+  }
+  const cashier = t.cashierName || shop.cashierName;
+  if (cashier) L.push('Cashier: ' + cashier);
+  L.push(shop.receiptFooter || 'Thank you for your patronage!');
+  return L.join('\n');
+}
 function bondReceiptCss() {
   return `.bond-receipt{background:#fff;color:#0f172a;border:1px solid #94a3b8;border-radius:.7rem;padding:1rem 1.05rem;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18);text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bond-receipt *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}

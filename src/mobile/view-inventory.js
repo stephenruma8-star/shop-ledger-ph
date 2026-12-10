@@ -196,7 +196,7 @@ function importInventoryCsv() {
           unit: get(iUnit) || 'pcs', expiryDate: get(iExp)
         };
       });
-      const r = await apiPost('/api/inventory/import', { items: rows });
+      const r = await apiPostRaw('/api/inventory/import', { items: rows });
       feelSale();
       toast('Imported ' + (r.added || 0) + ' items' + ((r.skipped || 0) ? ' (' + r.skipped + ' skipped)' : ''), 'ok');
       await refreshAll();
