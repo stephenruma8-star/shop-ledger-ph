@@ -777,11 +777,12 @@ try {
     ok(stmtHtml.includes('Coke 500ml') && stmtHtml.includes('INV-00001'), 'statement itemises sale lines');
     ok(stmtHtml.includes('WITH BALANCE'), 'statement shows the client status');
     ok(stmtHtml.includes('Payment (Cash)') && stmtHtml.includes('BALANCE'), 'statement keeps payments and balance');
+    ok(stmtHtml.includes('<table class="bond-table st-pay-table">') && stmtHtml.indexOf('<table class="bond-table st-pay-table">') > stmtHtml.indexOf('INV-00001') && stmtHtml.indexOf('Payment (Cash)') > stmtHtml.indexOf('<table class="bond-table st-pay-table">'), 'statement puts payments section at bottom separate from items');
     ok(stmtHtml.includes('Payment Status') && stmtHtml.includes('Partial Payment'), 'statement indicates partial payment at bottom');
     ok(String(gcall(`clientStatementBondBody({ client: { name: 'Maria', balance: 0 }, sales: [{ grandTotal: 100, status: 'paid' }], payments: [{ amount: 100 }] })`)).includes('Full Payment'), 'statement indicates full payment at bottom');
     ok(String(gcall(`clientStatementBondBody({ client: { name: 'Maria', balance: 100 }, sales: [{ grandTotal: 100, status: 'pending' }], payments: [] })`)).includes('Unpaid'), 'statement indicates unpaid status at bottom');
     ok(stmtHtml.includes('findPrinterForStatement') && stmtHtml.includes('bond-sign'), 'statement preview matches receipt Find printer and signature controls');
-    ok(stmtHtml.includes('print-color-adjust:exact') && stmtHtml.includes('table.bond-table td{border:1px solid #94a3b8'), 'statement preview enforces crisp print gridlines and colors');
+    ok(stmtHtml.includes('print-color-adjust:exact') && stmtHtml.includes('table.bond-table td{border:1px solid #000') && stmtHtml.includes('table.bond-table th{background:#fff'), 'statement preview enforces pure black crisp gridlines and uncolored header');
     ok(String(gcall(`(() => { const prev = data.settings.receiptHeaderText; data.settings.receiptHeaderText = 'VAT TIN 123'; try { return clientStatementBondBody({ client: { name: 'Maria', balance: 0 }, sales: [], payments: [] }); } finally { data.settings.receiptHeaderText = prev; } })()`)).includes('VAT TIN 123'), 'statement header includes receiptHeaderText');
     ok(String(gcall(`clientStatusInfo({ balance: 100, dueDate: '2000-01-01' }).label`)).includes('OVERDUE'), 'overdue client status derives from the due date');
     ok(String(gcall(`clientStatusInfo({ balance: 0 }).label`)) === 'PAID', 'paid client status');

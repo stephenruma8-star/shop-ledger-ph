@@ -136,7 +136,6 @@ function bondPayHtml(rec) {
   const css = typeof bondReceiptCss === 'function' ? bondReceiptCss() : '';
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Payment Receipt</title><style>${printPageRule(p.size, p.orientation)}body{margin:0;background:#fff}${css}</style></head><body>
     <div class="bond-receipt">
-      <div class="bond-top"></div>
       <div class="bond-head">
         <div>
           <div class="bond-shop">${esc(s.shopName || 'Shop Ledger PH')}</div>

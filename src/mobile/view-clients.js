@@ -412,9 +412,14 @@ function setStatementOrientation(orientation) { savePrintPrefs(printPrefs().size
 function clientStatementBondCss() {
   // Reuse the receipt bond-paper base so every printed document matches.
   return bondReceiptCss() + `
-.bond-receipt.st .st-line{font-size:.62rem;color:#64748b;margin-top:.1rem}
-.bond-receipt.st table.bond-table tr.st-pay td{background:#f0fdf4}
-.bond-receipt.st table.bond-table tr.st-pay td.num{color:#15803d;font-weight:600}
+.bond-receipt.st .st-line{font-size:.78rem;color:#111;margin-top:.12rem}
+.bond-receipt.st .st-sec-title{margin:.55rem 0 .2rem;font-size:.78rem;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#000}
+.bond-receipt.st table.st-pay-table{margin-top:0;border:1.5px solid #000}
+.bond-receipt.st table.st-pay-table th{background:#fff;color:#000;border:1px solid #000;border-bottom:1.5px solid #000}
+.bond-receipt.st table.st-pay-table td{border:1px solid #000}
+.bond-receipt.st table.st-pay-table tr.st-pay td{background:#f0fdf4;color:#000}
+.bond-receipt.st table.st-pay-table tr.st-pay td:first-child{border-left:3px solid #16a34a}
+.bond-receipt.st table.st-pay-table tr.st-pay td.num{color:#15803d;font-weight:700}
 @media screen{.bond-receipt.st.bond-preview{min-width:34rem}.bond-receipt.st.bond-preview.bond-landscape{min-width:46rem}}`;
 }
 // Whole days past the due date; 0 means not overdue (also used by Debts and
@@ -510,13 +515,15 @@ function clientStatementBondBody(h, opts) {
   const money = (n) => peso(n);
   const st = clientStatusInfo(c);
   const rows = clientStatementRows(h);
+  const saleRows = rows.filter(r => r.kind !== 'payment');
+  const payRows = rows.filter(r => r.kind === 'payment');
   const saleTotal = statementSales(h).reduce((sum, t) => sum + (Number(t.grandTotal) || 0), 0);
   const payTotal = ((h && h.payments) || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   const payInfo = statementPaymentInfo(c, saleTotal, payTotal);
-  const body = rows.map(r => {
+  const body = saleRows.map(r => {
     const meta = [r.ref, r.status ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : ''].filter(Boolean).join(' · ');
     const desc = esc(r.desc) + (r.variant ? ' - ' + esc(r.variant) : '') + (meta ? `<div class="st-line">${esc(meta)}</div>` : '');
-    return `<tr class="${r.kind === 'payment' ? 'st-pay' : ''}">
+    return `<tr>
       <td class="bond-date">${esc(bondShortDate(r.date))}</td>
       <td>${desc}</td>
       <td class="num">${r.qty === '' ? '' : r.qty}</td>
@@ -524,10 +531,21 @@ function clientStatementBondBody(h, opts) {
       <td class="num">${r.rate === '' ? '' : r.rate + '%'}</td>
       <td class="num">${r.amt < 0 ? '-' + money(Math.abs(r.amt)) : money(r.amt)}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="6" style="text-align:center;color:#94a3b8">No activity</td></tr>`;
+  }).join('') || `<tr><td colspan="6" style="text-align:center;color:#000">No items</td></tr>`;
+  const paySection = payRows.length ? `
+    <div class="st-sec-title">Payments</div>
+    <table class="bond-table st-pay-table">
+      <colgroup><col style="width:16%"><col style="width:50%"><col style="width:18%"><col style="width:16%"></colgroup>
+      <thead><tr><th>Date</th><th>Payment</th><th>Ref #</th><th class="num">Amount</th></tr></thead>
+      <tbody>${payRows.map(r => `<tr class="st-pay">
+        <td class="bond-date">${esc(bondShortDate(r.date))}</td>
+        <td>${esc(r.desc)}</td>
+        <td>${esc(r.ref || '-')}</td>
+        <td class="num">-${money(Math.abs(r.amt))}</td>
+      </tr>`).join('')}</tbody>
+    </table>` : '';
   const stamped = new Date().toLocaleString('en-PH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<div class="bond-receipt st${preview ? ' bond-preview' : ''}${landscape ? ' bond-landscape' : ''}">
-    <div class="bond-top"></div>
     <div class="bond-status" style="border-color:${st.color};color:${st.color}">${esc(st.label)}</div>
     <div class="bond-head">
       <div>
@@ -549,6 +567,7 @@ function clientStatementBondBody(h, opts) {
       <thead><tr><th>Date</th><th>Item Description</th><th class="num">Qty/Name</th><th class="num">Unit Price</th><th class="num">Interest</th><th class="num">Amount</th></tr></thead>
       <tbody>${body}</tbody>
     </table>
+    ${paySection}
     <table class="bond-totals">
       <tr><td class="lbl">Sales</td><td class="num">${money(saleTotal)}</td></tr>
       ${payTotal > 0 ? `<tr><td class="lbl">Payments</td><td class="num">-${money(payTotal)}</td></tr>` : ''}

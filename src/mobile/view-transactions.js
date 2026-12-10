@@ -410,40 +410,39 @@ function buildReceiptText(t, shop) {
   return L.join('\n');
 }
 function bondReceiptCss() {
-  return `.bond-receipt{background:#fff;color:#0f172a;border:1px solid #94a3b8;border-radius:.7rem;padding:1rem 1.05rem;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:12px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18);text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  return `.bond-receipt{background:#fff;color:#000;border:1.5px solid #000;border-radius:.5rem;padding:1rem 1.05rem;font-family:Arial,Helvetica,'Segoe UI',sans-serif;font-size:13px;line-height:1.4;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility;box-shadow:0 4px 16px rgba(0,0,0,.16);text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bond-receipt *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.bond-receipt .bond-top{height:6px;border-radius:3px;background:linear-gradient(90deg,#2563eb,#38bdf8,#22c55e);margin:-1rem -1.05rem .8rem}
-.bond-receipt .bond-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.9rem;border-bottom:2px solid #0f172a;padding-bottom:.55rem;margin-bottom:.65rem}
-.bond-receipt .bond-shop{font-size:1.15rem;font-weight:800;letter-spacing:.2px}
-.bond-receipt .bond-muted{color:#475569;font-size:.72rem;margin-top:.12rem}
-.bond-receipt .bond-badge{align-self:flex-start;border:2px solid #2563eb;color:#2563eb;border-radius:.4rem;padding:.28rem .5rem;font-weight:800;font-size:.66rem;letter-spacing:1px;white-space:nowrap}
-.bond-receipt .bond-status{text-align:center;font-weight:800;font-size:.8rem;letter-spacing:2px;border:2px solid;border-radius:.4rem;padding:.3rem;margin-bottom:.5rem}
-.bond-receipt .bond-meta{display:grid;grid-template-columns:1fr 1fr;gap:.1rem .9rem;font-size:.72rem;margin:.15rem 0 .6rem}
-.bond-receipt .bond-meta div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px dotted #94a3b8;padding:.16rem 0}
-.bond-receipt .bond-meta span{color:#64748b}
-.bond-receipt .bond-meta b{font-weight:700}
-.bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.3rem 0 .15rem;border:1px solid #64748b;table-layout:fixed}
+.bond-receipt .bond-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.9rem;border-bottom:2px solid #000;padding-bottom:.55rem;margin-bottom:.65rem}
+.bond-receipt .bond-shop{font-size:1.2rem;font-weight:800;letter-spacing:.1px;color:#000}
+.bond-receipt .bond-muted{color:#000;font-size:.82rem;margin-top:.14rem}
+.bond-receipt .bond-badge{align-self:flex-start;border:1.5px solid #000;color:#000;border-radius:.35rem;padding:.28rem .55rem;font-weight:800;font-size:.78rem;letter-spacing:.6px;white-space:nowrap}
+.bond-receipt .bond-status{text-align:center;font-weight:800;font-size:.85rem;letter-spacing:1.5px;border:2px solid;border-radius:.4rem;padding:.3rem;margin-bottom:.5rem}
+.bond-receipt .bond-meta{display:grid;grid-template-columns:1fr 1fr;gap:.15rem .9rem;font-size:.84rem;margin:.15rem 0 .65rem}
+.bond-receipt .bond-meta div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px dotted #000;padding:.18rem 0}
+.bond-receipt .bond-meta span{color:#111;font-weight:600}
+.bond-receipt .bond-meta b{font-weight:700;color:#000}
+.bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.35rem 0 0;border:1.5px solid #000;table-layout:fixed}
 .bond-receipt table.bond-table col.c-date{width:16%}
 .bond-receipt table.bond-table col.c-desc{width:34%}
 .bond-receipt table.bond-table col.c-qty{width:11%}
 .bond-receipt table.bond-table col.c-unit{width:14%}
 .bond-receipt table.bond-table col.c-int{width:10%}
 .bond-receipt table.bond-table col.c-amt{width:15%}
-.bond-receipt table.bond-table th{background:#e2e8f0;border:1px solid #64748b;padding:.32rem .3rem;font-size:.6rem;line-height:1.2;text-transform:uppercase;letter-spacing:.3px;text-align:left}
-.bond-receipt table.bond-table td{border:1px solid #94a3b8;padding:.3rem;vertical-align:top;word-break:break-word;text-align:left}
+.bond-receipt table.bond-table th{background:#fff;color:#000;border:1px solid #000;border-bottom:1.5px solid #000;padding:.38rem .35rem;font-size:.76rem;font-weight:800;line-height:1.25;text-transform:uppercase;letter-spacing:.2px;text-align:left}
+.bond-receipt table.bond-table td{border:1px solid #000;color:#000;padding:.34rem .35rem;font-size:.88rem;vertical-align:top;word-break:break-word;text-align:left}
 .bond-receipt table.bond-table tbody tr:nth-child(odd){background:#ffffff}
-.bond-receipt table.bond-table tbody tr:nth-child(even){background:#f1f5f9}
+.bond-receipt table.bond-table tbody tr:nth-child(even){background:#f8fafc}
 .bond-receipt table.bond-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bond-receipt table.bond-table .bond-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.68rem}
-.bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.15rem;border:1px solid #64748b}
-.bond-receipt .bond-totals td{padding:.28rem .42rem;border:1px solid #94a3b8;text-align:left}
-.bond-receipt .bond-totals .lbl{background:#f8fafc;font-weight:600}
+.bond-receipt table.bond-table .bond-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.84rem}
+.bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.5rem;border:1.5px solid #000}
+.bond-receipt .bond-totals td{padding:.34rem .48rem;border:1px solid #000;color:#000;font-size:.9rem;text-align:left}
+.bond-receipt .bond-totals .lbl{background:#f8fafc;font-weight:700;color:#000}
 .bond-receipt .bond-totals .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.bond-receipt .bond-totals tr.grand td{background:#0f172a;color:#fff;font-weight:800;font-size:1rem;border-color:#0f172a}
+.bond-receipt .bond-totals tr.grand td{background:#f1f5f9;color:#000;font-weight:800;font-size:1rem;border:1px solid #000;border-top:2px solid #000}
 .bond-receipt .bond-sign{display:flex;gap:1.6rem;margin-top:1.15rem}
-.bond-receipt .bond-sign .line{flex:1;text-align:center;border-top:1px solid #64748b;padding-top:.26rem;font-size:.62rem;color:#475569}
-.bond-receipt .bond-foot{text-align:center;border-top:1px dashed #94a3b8;margin-top:.9rem;padding-top:.5rem;font-size:.7rem;color:#475569}
-@media print{.bond-receipt{box-shadow:none;border-radius:0}}
+.bond-receipt .bond-sign .line{flex:1;text-align:center;border-top:1px solid #000;padding-top:.3rem;font-size:.8rem;color:#000}
+.bond-receipt .bond-foot{text-align:center;border-top:1px dashed #000;margin-top:.9rem;padding-top:.5rem;font-size:.82rem;color:#000}
+@media print{.bond-receipt{box-shadow:none;border-radius:0;border:none;padding:0}}
 @media screen{.bond-receipt.bond-preview{min-width:34rem}.bond-receipt.bond-preview.bond-landscape{min-width:46rem}}`;
 }
 function bondReceiptHtml(t, opts) {
@@ -466,7 +465,6 @@ function bondReceiptHtml(t, opts) {
   const stamped = new Date().toLocaleString('en-PH', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   const dateOnly = String(t.createdAt || t.date || '').slice(0, 10);
   return `<div class="bond-receipt${preview ? ' bond-preview' : ''}${landscape ? ' bond-landscape' : ''}">
-    <div class="bond-top"></div>
     ${t.status === 'voided' ? '<div class="bond-status" style="border-color:#dc2626;color:#dc2626">VOIDED</div>' : ''}
     ${t.status === 'return' ? '<div class="bond-status" style="border-color:#7c3aed;color:#7c3aed">RETURN / REFUND</div>' : ''}
     <div class="bond-head">
@@ -487,7 +485,7 @@ function bondReceiptHtml(t, opts) {
     <table class="bond-table">
       <colgroup><col class="c-date"><col class="c-desc"><col class="c-qty"><col class="c-unit"><col class="c-int"><col class="c-amt"></colgroup>
       <thead><tr><th>Date</th><th>Item Description</th><th class="num">Qty/Name</th><th class="num">Unit Price</th><th class="num">Interest</th><th class="num">Amount</th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="6" style="text-align:center;color:#94a3b8">No items</td></tr>`}</tbody>
+      <tbody>${rows || `<tr><td colspan="6" style="text-align:center;color:#000">No items</td></tr>`}</tbody>
     </table>
     <table class="bond-totals">
       <tr><td class="lbl">Subtotal</td><td class="num">${money(t.subtotal)}</td></tr>

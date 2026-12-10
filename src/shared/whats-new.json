@@ -33,6 +33,32 @@
     ]
   },
   {
+    "id": "mobile-4.8.65",
+    "app": "mobile",
+    "version": "4.8.65",
+    "date": "2026-12-10",
+    "title": {
+      "en": "Crisp Black Gridlines & Statement Payments Layout",
+      "fil": "Mas Malinaw na Black Gridlines at Payments sa Statement"
+    },
+    "changes": [
+      {
+        "type": "improved",
+        "text": {
+          "en": "Applied pure black gridlines, uncolored headers, and sharper non-blurry print typography on Official Receipts, Client Statements, and Debt Record Forms.",
+          "fil": "Nilagyan ng purong itim na gridlines, walang kulay na header, at mas malinaw na teksto ang Official Receipt, Client Statement, at Debt Record Form."
+        }
+      },
+      {
+        "type": "improved",
+        "text": {
+          "en": "Separated the Client Statement payments section at the bottom below the itemized sales list.",
+          "fil": "Inihiwalay ang seksyon ng mga bayad sa ibaba ng Client Statement, sa ilalim ng listahan ng items."
+        }
+      }
+    ]
+  },
+  {
     "id": "mobile-4.8.64",
     "app": "mobile",
     "version": "4.8.64",

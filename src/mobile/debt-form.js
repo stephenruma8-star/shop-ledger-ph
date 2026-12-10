@@ -38,21 +38,21 @@ function buildDebtFormHTML(shopName, cols, rowCount, orientation, dateStr) {
   const land = orientation === 'landscape';
   const cell = (tag, c, inner) => {
     const align = c.key === 'qty' || c.key === 'signature' ? 'center' : (['amount', 'payment', 'interest', 'balance'].includes(c.key) ? 'right' : 'left');
-    return `<${tag} style="border:1px solid #0f172a;padding:${tag === 'th' ? '4px 3px' : '0'};text-align:${align};${tag === 'th' ? 'background:#1e293b;color:#fff;font-size:8px;' : 'height:24px;'}">${inner}</${tag}>`;
+    return `<${tag} style="border:1px solid #000000;${tag === 'th' ? 'border-bottom:1.5px solid #000000;background:#ffffff;color:#000000;font-size:11px;font-weight:800;padding:5px 4px;' : 'padding:4px 5px;height:26px;font-size:11.5px;color:#000000;'}text-align:${align};">${inner}</${tag}>`;
   };
-  const head = `<tr><th style="border:1px solid #0f172a;padding:4px 3px;background:#1e293b;color:#fff;width:20px;font-size:8px">#</th>`
+  const head = `<tr><th style="border:1px solid #000000;border-bottom:1.5px solid #000000;padding:5px 4px;background:#ffffff;color:#000000;width:24px;font-size:11px;font-weight:800;text-align:center">#</th>`
     + pick.map(c => cell('th', c, c.label)).join('') + '</tr>';
   let body = '';
   for (let i = 0; i < rows; i++) {
-    body += `<tr><td style="border:1px solid #0f172a;text-align:center;font-size:9px;color:#64748b;padding:3px">${i + 1}</td>`
+    body += `<tr><td style="border:1px solid #000000;text-align:center;font-size:11.5px;color:#000000;padding:4px">${i + 1}</td>`
       + pick.map(c => cell('td', c, '')).join('') + '</tr>';
   }
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Debt Record Form</title>'
-    + `<style>body{font-family:Arial,sans-serif;color:#0f172a;padding:16px;font-size:11px}table{width:100%;border-collapse:collapse;font-size:9px}tbody tr:nth-child(even) td{background:#f8fafc}@page{size:${land ? 'landscape' : 'portrait'};margin:10mm 12mm}</style></head><body>`
-    + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="font-size:14px;margin:0">Debt Record Form — ${esc(shopName || 'Shop Ledger PH')}</h2><span style="font-size:11px;color:#475569">Date: _______________</span></div>`
-    + `<div style="margin-bottom:8px;font-size:12px">Client Name: <span style="display:inline-block;width:250px;border-bottom:1px solid #94a3b8">&nbsp;</span></div>`
+    + `<style>body{font-family:Arial,Helvetica,sans-serif;color:#000000;padding:16px;font-size:12px;-webkit-font-smoothing:subpixel-antialiased;text-rendering:optimizeLegibility}table{width:100%;border-collapse:collapse;border:1.5px solid #000000;font-size:11.5px}tbody tr:nth-child(even) td{background:#f8fafc}@page{size:${land ? 'landscape' : 'portrait'};margin:10mm 12mm}</style></head><body>`
+    + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1.5px solid #000000;padding-bottom:6px"><h2 style="font-size:15px;margin:0;color:#000000">Debt Record Form — ${esc(shopName || 'Shop Ledger PH')}</h2><span style="font-size:12px;color:#000000">Date: _______________</span></div>`
+    + `<div style="margin-bottom:8px;font-size:12.5px;color:#000000">Client Name: <span style="display:inline-block;width:250px;border-bottom:1px solid #000000">&nbsp;</span></div>`
     + `<table><thead>${head}</thead><tbody>${body}</tbody></table>`
-    + `<div style="margin-top:8px;font-size:10px;display:flex;justify-content:space-between;color:#475569"><span>Prepared by: _________________</span><span><b>Total Amount: P__________</b></span><span>Date: ${String(dateStr || '')}</span></div>`
+    + `<div style="margin-top:8px;font-size:11.5px;display:flex;justify-content:space-between;color:#000000"><span>Prepared by: _________________</span><span><b>Total Amount: P__________</b></span><span>Date: ${String(dateStr || '')}</span></div>`
     + '</body></html>';
 }
 function openDebtFormSetup() {
