@@ -33,6 +33,39 @@
     ]
   },
   {
+    "id": "mobile-4.8.64",
+    "app": "mobile",
+    "version": "4.8.64",
+    "date": "2026-12-10",
+    "title": {
+      "en": "Reliability, Updater & POS Bug Fixes",
+      "fil": "Mga Ayos sa Updater, Backup at POS"
+    },
+    "changes": [
+      {
+        "type": "fixed",
+        "text": {
+          "en": "Fixed in-app APK updates on Android 13+ and SQLite backup encryption/recovery.",
+          "fil": "Inayos ang in-app APK update sa Android 13+ at ang SQLite backup encryption/recovery."
+        }
+      },
+      {
+        "type": "fixed",
+        "text": {
+          "en": "Fixed multi-variant partial returns, SC/PWD VAT receipt display, PIN role switching, and scanner cancel handling.",
+          "fil": "Inayos ang multi-variant partial returns, SC/PWD VAT receipt, PIN role switching, at pag-cancel sa scanner."
+        }
+      },
+      {
+        "type": "improved",
+        "text": {
+          "en": "Improved offline sync queue flushing, Bluetooth printer checklist detection, and Day mode contrast.",
+          "fil": "Pinahusay ang offline sync queue flushing, Bluetooth printer checklist, at linaw ng Day mode."
+        }
+      }
+    ]
+  },
+  {
     "id": "mobile-4.8.63",
     "app": "mobile",
     "version": "4.8.63",

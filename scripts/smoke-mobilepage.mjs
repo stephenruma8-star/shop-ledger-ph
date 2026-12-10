@@ -484,14 +484,18 @@ try {
   ok(setHtml.includes("What's New") && setHtml.includes("See what's new"), "settings shows the What's New card");
 
   // ---- What's New sheet (shared release notes) ----
-  ok(gget(`whatsNewLatest().version`) === '4.8.63', "What's New latest mobile release is 4.8.63");
+  const mobileVer = JSON.parse(readFileSync(join(root, 'mobile-app/package.json'), 'utf8')).version;
+  const whatsNewLatestEntry = JSON.parse(readFileSync(join(root, 'src/shared/whats-new.json'), 'utf8'))
+    .find(e => e.app === 'mobile' && e.version === mobileVer);
+  ok(!!whatsNewLatestEntry, `whats-new.json has a mobile entry for ${mobileVer}`);
+  ok(gget(`whatsNewLatest().version`) === mobileVer, `What's New latest mobile release is ${mobileVer}`);
   ok(gget(`whatsNewEntries().length`) >= 3, "What's New lists recent mobile releases");
   ok(gget(`whatsNewUnseen()`) === true, "What's New starts unseen");
   gcall(`openWhatsNew()`);
   const wnHtml = getEl('modal-root').innerHTML;
-  ok(wnHtml.includes("What's New") && wnHtml.includes('4.8.63') && wnHtml.includes('Dark Glass POS card'), "What's New sheet shows the latest release");
+  ok(wnHtml.includes("What's New") && wnHtml.includes(mobileVer) && whatsNewLatestEntry?.title?.en && wnHtml.includes(whatsNewLatestEntry.title.en), "What's New sheet shows the latest release");
   ok(wnHtml.includes('NEW'), "What's New marks the unseen release");
-  ok(gget(`whatsNewUnseen()`) === false && storage.get('slpWhatsNewSeenMobile') === 'mobile-4.8.63', "opening What's New marks the latest release seen");
+  ok(gget(`whatsNewUnseen()`) === false && storage.get('slpWhatsNewSeenMobile') === whatsNewLatestEntry?.id, "opening What's New marks the latest release seen");
   gcall(`closeQuick()`);
 
   // ---- offline write queue (v3.4.35) ----
