@@ -189,12 +189,14 @@ async function unlockPhoneBio(atBoot) {
     await B.verifyIdentity({ title: 'Shop Ledger PH' });
     clearPinFails();
     standaloneRoleSet('owner');
+    if (typeof applyRoleGating === 'function') applyRoleGating();
     finishPhoneUnlock(atBoot);
     if (!atBoot && typeof showView === 'function') showView(currentView || 'home');
   } catch (e) { /* cancelled or failed: stay on the PIN screen */ }
 }
 function finishPhoneUnlock(atBoot) {
   pinSessionSet(true);
+  if (typeof applyRoleGating === 'function') applyRoleGating();
   try { const ov = document.getElementById('pin-lock'); if (ov) ov.remove(); } catch (e) {}
   feelOk();
   toast(T('lock.unlocked'), 'ok');
@@ -273,9 +275,10 @@ async function recoverFromBackup(atBoot) {
     }
     const r = await apiPost('/api/backup/import', { backup: inner });
     if (!r || !r.success) throw new Error('Restore rejected the file');
-    try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+    try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); localStorage.removeItem('slpBio'); } catch (e) {}
     clearPinFails();
     standaloneRoleSet('owner');
+    if (typeof applyRoleGating === 'function') applyRoleGating();
     pinSessionSet(true);
     try { const ov = document.getElementById('pin-lock'); if (ov) ov.remove(); } catch (e) {}
     feelOk();
@@ -315,12 +318,13 @@ async function removePhonePin() {
   const cur = ((document.getElementById('pin-current') || {}).value || '').replace(/\D/g, '');
   const chk = await verifyPinStored(cur, pinHashGet());
   if (!chk.match) { pinMsg(T('lock.wrong'), true); return; }
-  try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+  try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); localStorage.removeItem('slpBio'); } catch (e) {}
   clearPinFails();
   pinSessionSet(false);
   try { if (pinTimer) { clearTimeout(pinTimer); pinTimer = null; } } catch (e) {}
   toast(T('pin.off'), 'ok');
   updatePinRow();
+  if (typeof updateBioRow === 'function') updateBioRow();
 }
 async function setupCashierPin() {
   if (phoneRole() === 'cashier') { toast(T('nav.owner_only'), 'err'); return; }

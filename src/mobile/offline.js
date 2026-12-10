@@ -138,7 +138,7 @@ function openSyncQueueModal() {
             </div>`;
           }).join('')}
         </div>
-        <button onclick="flushQueue().then(()=>{if(document.getElementById('modal-root').innerHTML)openSyncQueueModal();})" class="btn btn-primary btn-lg w-full">${esc(T('ban.syncnow'))}</button>
+        <button onclick="flushQueue().then(()=>{if(!offlineQueue.length)closeQuick();else if(document.getElementById('modal-root').innerHTML)openSyncQueueModal();})" class="btn btn-primary btn-lg w-full">${esc(T('ban.syncnow'))}</button>
       </div>
     </div>`;
 }
@@ -199,7 +199,10 @@ async function loadAll() {
       if (vv && typeof vv.v === 'number') serverV = vv.v;
     } catch (e) {}
     const hasData = !!((data.inventory && data.inventory.length) || (data.clients && data.clients.length));
-    if (serverV !== null && hasData && serverV === cachedDataVersion) return true;
+    if (serverV !== null && hasData && serverV === cachedDataVersion) {
+      if (offlineQueue.length) flushQueue();
+      return true;
+    }
     const [stats, inventory, transactions, expenses, suppliers, purchaseOrders, reports, settings, alerts] = await Promise.all([
       cashier ? null : apiGet('/api/stats'), apiGet('/api/inventory'), apiGet('/api/transactions?limit=100'),
       safeGet('/api/expenses', []), safeGet('/api/suppliers', []), safeGet('/api/purchase-orders', []),

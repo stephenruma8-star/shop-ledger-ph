@@ -663,5 +663,25 @@ const smsC = await A('POST', '/api/clients', { name: 'Sms Debtor', phone: '09171
 const smsNamed = await A('POST', '/api/sms-reminders', {});
 ok(smsNamed.texts.some(t => t.name === 'Sms Debtor' && t.text.includes('Tindahan ni Maria')), 'SMS reminder includes configured shopName');
 
+const varRetInv = await A('POST', '/api/inventory', {
+  name: 'Multi Tee', sellPrice: 100, variants: [
+    { name: 'Small', stock: 5, price: 100 },
+    { name: 'Large', stock: 5, price: 200 }
+  ]
+});
+const varRetSale = await A('POST', '/api/sales', {
+  paymentMethod: 'Cash',
+  items: [
+    { invId: varRetInv.id, description: 'Multi Tee', variantName: 'Small', qty: 1, unitCost: 100 },
+    { invId: varRetInv.id, description: 'Multi Tee', variantName: 'Large', qty: 1, unitCost: 200 }
+  ]
+});
+await A('POST', '/api/returns', {
+  invoiceNo: varRetSale.invoiceNo,
+  items: [{ invId: varRetInv.id, description: 'Multi Tee', variantName: 'Large', qty: 1 }]
+});
+const varRetInvAfter = (await A('GET', '/api/inventory')).find(i => i.id === varRetInv.id);
+ok(varRetInvAfter.variants.find(v => v.name === 'Small').stock === 4 && varRetInvAfter.variants.find(v => v.name === 'Large').stock === 5, 'variant return restocks matching variant only');
+
 console.log(`\nSTANDALONE STORE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

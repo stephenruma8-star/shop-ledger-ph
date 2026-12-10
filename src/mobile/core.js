@@ -54,7 +54,7 @@ function escAttr(s) { return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;
 // jsArg: a JS literal safe to embed inside a double-quoted onclick attribute.
 // JSON.stringify's own double quotes would otherwise close the attribute early,
 // truncating the handler into a silently dead button.
-function jsArg(x) { const s = JSON.stringify(x); return (s === undefined ? 'null' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function jsArg(x) { const s = JSON.stringify(x); return (s === undefined ? 'null' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '\\u0027').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // Local YYYY-MM-DD (matches the desktop today() and the store _todayStr;
 // toISOString would be UTC and can disagree near midnight).
 function phoneToday() {
@@ -447,7 +447,9 @@ async function shareText(title, text) {
       await S.share({ title, text, dialogTitle: title });
       return true;
     }
-  } catch (e) {}
+  } catch (e) {
+    if (e && (/cancel|abort/i.test(String(e.message || e.name || '')))) return true;
+  }
   try {
     if (navigator.share) { await navigator.share({ title, text }); return true; }
   } catch (e) { if (e && e.name === 'AbortError') return true; }

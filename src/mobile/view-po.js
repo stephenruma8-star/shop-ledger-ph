@@ -164,13 +164,11 @@ function editPO(id) {
   poItems = (po.items || []).map(i => ({ invId: i.invId || null, name: i.name || 'Item', price: i.price || 0, qty: i.qty || 1 }));
   addPO();
   poRenderCart();
-  setTimeout(() => {
-    try {
-      const sel = document.getElementById('po-supplier');
-      if (sel && po.supplierId) sel.value = String(po.supplierId);
-      const btn = document.getElementById('po-submit-btn');
-      if (btn && btn.lastChild) btn.lastChild.textContent = 'Save changes';
-    } catch (e) {}
-  }, 30);
+  try {
+    const sel = document.getElementById('po-supplier');
+    if (sel && po.supplierId) sel.value = String(po.supplierId);
+    const btn = document.getElementById('po-submit-btn');
+    if (btn && btn.lastChild) btn.lastChild.textContent = 'Save changes';
+  } catch (e) {}
 }
 

@@ -1836,7 +1836,11 @@ function createLanApiRouter(deps) {
     if (orig.status === 'return') return res.status(400).json({ error: 'Cannot return a return; void it instead if wrong' });
     if (!Array.isArray(orig.items) || !orig.items.length) return res.status(400).json({ error: 'Original sale has no item lines' });
     const prior = JSON.parse(await deps.rendererExec(`JSON.stringify((await dbAll('transactions')).filter(t => t.status === 'return' && (${JSON.stringify(orig.id)} !== null && t.refId === ${JSON.stringify(orig.id)} || t.refInvoiceNo === ${JSON.stringify(orig.invoiceNo || '')})))`)) || [];
-    const keyOf = (i) => (i.invId !== undefined && i.invId !== null && i.invId !== '' ? 'id:' + i.invId : 'nm:' + String(i.description || i.name || '').trim().toLowerCase());
+    const keyOf = (i) => {
+      const base = (i.invId !== undefined && i.invId !== null && i.invId !== '' ? 'id:' + i.invId : 'nm:' + String(i.description || i.name || '').trim().toLowerCase());
+      const vn = String(i.variantName || '').trim().toLowerCase();
+      return vn ? base + '|v:' + vn : base;
+    };
     // Unit cost must be resolved from the ORIGINAL line (amount ÷ original
     // qty) before qty is replaced by the requested count. Using the requested
     // qty here inflates partial refunds on multi-unit lines.
@@ -1861,9 +1865,13 @@ function createLanApiRouter(deps) {
     let requested = [];
     if (wantItems && wantItems.length) {
       for (const li of wantItems) {
-        const probe = { invId: li.invId ?? null, description: li.description || '', name: li.description || '' };
+        const probe = { invId: li.invId ?? null, description: li.description || '', name: li.description || '', variantName: li.variantName || null };
         const k = keyOf(probe);
-        const slot = remaining[k];
+        let slot = remaining[k];
+        if (!slot && !probe.variantName) {
+          const matches = Object.keys(remaining).filter(rk => rk === k || rk.startsWith(k + '|v:'));
+          if (matches.length === 1) slot = remaining[matches[0]];
+        }
         const q = parseInt(li.qty, 10);
         if (!slot || slot.left < q) {
           return res.status(400).json({ error: 'Cannot return that much: ' + (probe.description || ('#' + probe.invId)) });

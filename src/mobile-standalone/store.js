@@ -1027,7 +1027,11 @@ async function _apiReturns(body) {
   if (!origItems.length) throw _apiErr(400, 'Original sale has no item lines');
   const priorAll = await db.all('SELECT * FROM transactions WHERE status = ?', ['return']);
   const prior = priorAll.filter(t => (orig.id !== null && t.refId === orig.id || t.refInvoiceNo === (orig.invoiceNo || '')));
-  const keyOf = (i) => (i.invId !== undefined && i.invId !== null && i.invId !== '' ? 'id:' + i.invId : 'nm:' + String(i.description || i.name || '').trim().toLowerCase());
+  const keyOf = (i) => {
+    const base = (i.invId !== undefined && i.invId !== null && i.invId !== '' ? 'id:' + i.invId : 'nm:' + String(i.description || i.name || '').trim().toLowerCase());
+    const vn = String(i.variantName || '').trim().toLowerCase();
+    return vn ? base + '|v:' + vn : base;
+  };
   const remaining = {};
   for (const i of origItems) {
     const k = keyOf(i);
@@ -1052,9 +1056,13 @@ async function _apiReturns(body) {
   };
   if (wantItems && wantItems.length) {
     for (const li of wantItems) {
-      const probe = { invId: li.invId ?? null, description: li.description || '', name: li.description || '' };
+      const probe = { invId: li.invId ?? null, description: li.description || '', name: li.description || '', variantName: li.variantName || null };
       const k = keyOf(probe);
-      const slot = remaining[k];
+      let slot = remaining[k];
+      if (!slot && !probe.variantName) {
+        const matches = Object.keys(remaining).filter(rk => rk === k || rk.startsWith(k + '|v:'));
+        if (matches.length === 1) slot = remaining[matches[0]];
+      }
       const q = parseInt(li.qty, 10);
       if (!slot || slot.left < q) throw _apiErr(400, 'Cannot return that much: ' + (probe.description || ('#' + probe.invId)));
       slot.left -= q;

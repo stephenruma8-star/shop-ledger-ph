@@ -120,7 +120,10 @@ async function shareDebtForm() {
   const name = 'debt-form-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.html';
   try {
     const F = nativePlugin('Filesystem');
-    if (!F || typeof F.writeFile !== 'function') throw new Error('no fs');
+    if (!F || typeof F.writeFile !== 'function') {
+      if (typeof systemPrintHtml === 'function') { systemPrintHtml(html, 'Debt Record Form'); return; }
+      throw new Error('no fs');
+    }
     const w = await F.writeFile({ path: 'ShopLedger/forms/' + name, data: html, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
     const uri = (w && w.uri) || '';
     try {
@@ -130,7 +133,9 @@ async function shareDebtForm() {
         toast('Form shared', 'ok');
         return;
       }
-    } catch (e) {}
+    } catch (e) {
+      if (e && (/cancel|abort/i.test(String(e.message || e.name || '')))) return;
+    }
     toast('Form saved to Documents/ShopLedger/forms/' + name, 'ok');
   } catch (e) { feelErr(); toast('Share failed: ' + (e && e.message), 'err'); }
 }

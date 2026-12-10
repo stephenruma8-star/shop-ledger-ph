@@ -744,8 +744,8 @@ async function editSaleFromDetail(invoiceNo) {
     const sx = document.getElementById('sale-sc'); if (sx) sx.checked = (t.scDiscount || 0) > 0;
     const pn = document.getElementById('sale-paid-now');
     if (pn) pn.value = (t.balanceAdded && Number(t.amountPaid) > 0) ? String(t.amountPaid) : '';
+    saleTotals();
   } catch (e) {}
-  renderSale();
 }
 async function submitSale() {
   if (!cart.length) return toast(T('sale.need_items'), 'err');
@@ -1002,15 +1002,20 @@ async function deletePreset(id) {
 let scanStream = null;
 async function scanBarcodeNative() {
   const B = nativePlugin('CapacitorBarcodeScanner') || nativePlugin('BarcodeScanner');
-  if (!B || typeof B.scanBarcode !== 'function') return null;
-  const r = await B.scanBarcode({ hint: 9, scanButton: false, scanText: 'Point at a product barcode' });
-  return (r && (r.ScanResult || r.scanResult || '') || '').trim();
+  if (!B || typeof B.scanBarcode !== 'function') return { available: false, code: '' };
+  try {
+    const r = await B.scanBarcode({ hint: 9, scanButton: false, scanText: 'Point at a product barcode' });
+    return { available: true, code: (r && (r.ScanResult || r.scanResult || '') || '').trim() };
+  } catch (e) {
+    return { available: true, code: '' };
+  }
 }
 async function startBarcodeScan() {
-  try {
-    const native = await scanBarcodeNative();
-    if (native) { scanToCart(native); return; }
-  } catch (e) {}
+  const native = await scanBarcodeNative();
+  if (native.available) {
+    if (native.code) scanToCart(native.code);
+    return;
+  }
   if (!('BarcodeDetector' in window)) { toast(T('scan.need_browser'), 'err'); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(T('scan.need_https'), 'err'); return; }
   try {

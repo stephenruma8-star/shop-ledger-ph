@@ -364,7 +364,11 @@ public class ShopPrinter extends Plugin {
             else media = PrintAttributes.MediaSize.ISO_A4;
             mediaSize = "landscape".equalsIgnoreCase(orientation) ? media.asLandscape() : media.asPortrait();
         }
-        final Activity activity = (Activity) getContext();
+        android.content.Context ctx = getContext();
+        while (!(ctx instanceof Activity) && ctx instanceof android.content.ContextWrapper) {
+            ctx = ((android.content.ContextWrapper) ctx).getBaseContext();
+        }
+        final Activity activity = (ctx instanceof Activity) ? (Activity) ctx : null;
         if (activity == null) {
             call.reject("No activity available");
             return;
@@ -373,9 +377,12 @@ public class ShopPrinter extends Plugin {
             try {
                 final WebView webView = new WebView(activity);
                 _printWebView = webView;
+                final boolean[] settled = { false };
                 webView.setWebViewClient(new WebViewClient() {
                     @Override
                     public void onPageFinished(WebView view, String url) {
+                        if (settled[0]) return;
+                        settled[0] = true;
                         try {
                             PrintManager printManager = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
                             if (printManager == null) {

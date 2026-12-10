@@ -29,7 +29,7 @@ async function renderCashierHome() {
 function onboardingCard() {
   if (typeof IS_STANDALONE === 'undefined' || !IS_STANDALONE) return '';
   const hasItems = (data.inventory || []).length > 0;
-  const hasPrinter = !!((data.settings || {}).thermalHost);
+  const hasPrinter = !!((data.settings || {}).thermalHost || (data.settings || {}).thermalBtAddr);
   const hasSale = (data.transactions || []).length > 0;
   let backedUp = false;
   try { backedUp = !!localStorage.getItem('slpLastBackup'); } catch (e) {}

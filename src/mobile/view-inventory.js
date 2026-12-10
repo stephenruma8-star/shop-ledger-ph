@@ -167,9 +167,10 @@ function importInventoryCsv() {
     try {
       const text = await file.text();
       const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
-      if (lines.length < 2) { toast('Empty CSV file', 'err'); return; }
+      if (!lines.length) { toast('Empty CSV file', 'err'); return; }
       const first = _invParseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
       const hasHeader = first.some(h => h === 'name' || h === 'item' || h === 'product');
+      if (hasHeader && lines.length < 2) { toast('Empty CSV file', 'err'); return; }
       const col = (nameList, fallback) => {
         if (!hasHeader) return fallback;
         const idx = first.findIndex(h => nameList.includes(h));

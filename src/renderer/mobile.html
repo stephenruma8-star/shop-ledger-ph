@@ -399,7 +399,7 @@ function escAttr(s) { return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;
 // jsArg: a JS literal safe to embed inside a double-quoted onclick attribute.
 // JSON.stringify's own double quotes would otherwise close the attribute early,
 // truncating the handler into a silently dead button.
-function jsArg(x) { const s = JSON.stringify(x); return (s === undefined ? 'null' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function jsArg(x) { const s = JSON.stringify(x); return (s === undefined ? 'null' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '\\u0027').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // Local YYYY-MM-DD (matches the desktop today() and the store _todayStr;
 // toISOString would be UTC and can disagree near midnight).
 function phoneToday() {
@@ -792,7 +792,9 @@ async function shareText(title, text) {
       await S.share({ title, text, dialogTitle: title });
       return true;
     }
-  } catch (e) {}
+  } catch (e) {
+    if (e && (/cancel|abort/i.test(String(e.message || e.name || '')))) return true;
+  }
   try {
     if (navigator.share) { await navigator.share({ title, text }); return true; }
   } catch (e) { if (e && e.name === 'AbortError') return true; }
@@ -1100,12 +1102,14 @@ async function unlockPhoneBio(atBoot) {
     await B.verifyIdentity({ title: 'Shop Ledger PH' });
     clearPinFails();
     standaloneRoleSet('owner');
+    if (typeof applyRoleGating === 'function') applyRoleGating();
     finishPhoneUnlock(atBoot);
     if (!atBoot && typeof showView === 'function') showView(currentView || 'home');
   } catch (e) { /* cancelled or failed: stay on the PIN screen */ }
 }
 function finishPhoneUnlock(atBoot) {
   pinSessionSet(true);
+  if (typeof applyRoleGating === 'function') applyRoleGating();
   try { const ov = document.getElementById('pin-lock'); if (ov) ov.remove(); } catch (e) {}
   feelOk();
   toast(T('lock.unlocked'), 'ok');
@@ -1184,9 +1188,10 @@ async function recoverFromBackup(atBoot) {
     }
     const r = await apiPost('/api/backup/import', { backup: inner });
     if (!r || !r.success) throw new Error('Restore rejected the file');
-    try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+    try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); localStorage.removeItem('slpBio'); } catch (e) {}
     clearPinFails();
     standaloneRoleSet('owner');
+    if (typeof applyRoleGating === 'function') applyRoleGating();
     pinSessionSet(true);
     try { const ov = document.getElementById('pin-lock'); if (ov) ov.remove(); } catch (e) {}
     feelOk();
@@ -1226,12 +1231,13 @@ async function removePhonePin() {
   const cur = ((document.getElementById('pin-current') || {}).value || '').replace(/\D/g, '');
   const chk = await verifyPinStored(cur, pinHashGet());
   if (!chk.match) { pinMsg(T('lock.wrong'), true); return; }
-  try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); } catch (e) {}
+  try { localStorage.removeItem('slpPinHash'); localStorage.removeItem('slpCashierPinHash'); localStorage.removeItem('slpBio'); } catch (e) {}
   clearPinFails();
   pinSessionSet(false);
   try { if (pinTimer) { clearTimeout(pinTimer); pinTimer = null; } } catch (e) {}
   toast(T('pin.off'), 'ok');
   updatePinRow();
+  if (typeof updateBioRow === 'function') updateBioRow();
 }
 async function setupCashierPin() {
   if (phoneRole() === 'cashier') { toast(T('nav.owner_only'), 'err'); return; }
@@ -1574,7 +1580,7 @@ function openSyncQueueModal() {
             </div>`;
           }).join('')}
         </div>
-        <button onclick="flushQueue().then(()=>{if(document.getElementById('modal-root').innerHTML)openSyncQueueModal();})" class="btn btn-primary btn-lg w-full">${esc(T('ban.syncnow'))}</button>
+        <button onclick="flushQueue().then(()=>{if(!offlineQueue.length)closeQuick();else if(document.getElementById('modal-root').innerHTML)openSyncQueueModal();})" class="btn btn-primary btn-lg w-full">${esc(T('ban.syncnow'))}</button>
       </div>
     </div>`;
 }
@@ -1635,7 +1641,10 @@ async function loadAll() {
       if (vv && typeof vv.v === 'number') serverV = vv.v;
     } catch (e) {}
     const hasData = !!((data.inventory && data.inventory.length) || (data.clients && data.clients.length));
-    if (serverV !== null && hasData && serverV === cachedDataVersion) return true;
+    if (serverV !== null && hasData && serverV === cachedDataVersion) {
+      if (offlineQueue.length) flushQueue();
+      return true;
+    }
     const [stats, inventory, transactions, expenses, suppliers, purchaseOrders, reports, settings, alerts] = await Promise.all([
       cashier ? null : apiGet('/api/stats'), apiGet('/api/inventory'), apiGet('/api/transactions?limit=100'),
       safeGet('/api/expenses', []), safeGet('/api/suppliers', []), safeGet('/api/purchase-orders', []),
@@ -3229,7 +3238,10 @@ async function shareDebtForm() {
   const name = 'debt-form-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.html';
   try {
     const F = nativePlugin('Filesystem');
-    if (!F || typeof F.writeFile !== 'function') throw new Error('no fs');
+    if (!F || typeof F.writeFile !== 'function') {
+      if (typeof systemPrintHtml === 'function') { systemPrintHtml(html, 'Debt Record Form'); return; }
+      throw new Error('no fs');
+    }
     const w = await F.writeFile({ path: 'ShopLedger/forms/' + name, data: html, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
     const uri = (w && w.uri) || '';
     try {
@@ -3239,7 +3251,9 @@ async function shareDebtForm() {
         toast('Form shared', 'ok');
         return;
       }
-    } catch (e) {}
+    } catch (e) {
+      if (e && (/cancel|abort/i.test(String(e.message || e.name || '')))) return;
+    }
     toast('Form saved to Documents/ShopLedger/forms/' + name, 'ok');
   } catch (e) { feelErr(); toast('Share failed: ' + (e && e.message), 'err'); }
 }
@@ -3276,7 +3290,7 @@ async function renderCashierHome() {
 function onboardingCard() {
   if (typeof IS_STANDALONE === 'undefined' || !IS_STANDALONE) return '';
   const hasItems = (data.inventory || []).length > 0;
-  const hasPrinter = !!((data.settings || {}).thermalHost);
+  const hasPrinter = !!((data.settings || {}).thermalHost || (data.settings || {}).thermalBtAddr);
   const hasSale = (data.transactions || []).length > 0;
   let backedUp = false;
   try { backedUp = !!localStorage.getItem('slpLastBackup'); } catch (e) {}
@@ -3494,8 +3508,9 @@ async function importClientsCsv() {
     try {
       const text = await file.text();
       const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
-      if (lines.length < 2) { toast('Empty file', 'err'); return; }
+      if (!lines.length) { toast('Empty file', 'err'); return; }
       const hasHeader = /^"?name"?\s*,/i.test(lines[0]);
+      if (hasHeader && lines.length < 2) { toast('Empty file', 'err'); return; }
       const rows = (hasHeader ? lines.slice(1) : lines).map(l => {
         const p = parseCsvLine(l);
         return { name: p[0] || '', phone: p[1] || '', address: p[2] || '', balance: parseFloat(p[3]) || 0 };
@@ -5025,8 +5040,8 @@ async function editSaleFromDetail(invoiceNo) {
     const sx = document.getElementById('sale-sc'); if (sx) sx.checked = (t.scDiscount || 0) > 0;
     const pn = document.getElementById('sale-paid-now');
     if (pn) pn.value = (t.balanceAdded && Number(t.amountPaid) > 0) ? String(t.amountPaid) : '';
+    saleTotals();
   } catch (e) {}
-  renderSale();
 }
 async function submitSale() {
   if (!cart.length) return toast(T('sale.need_items'), 'err');
@@ -5283,15 +5298,20 @@ async function deletePreset(id) {
 let scanStream = null;
 async function scanBarcodeNative() {
   const B = nativePlugin('CapacitorBarcodeScanner') || nativePlugin('BarcodeScanner');
-  if (!B || typeof B.scanBarcode !== 'function') return null;
-  const r = await B.scanBarcode({ hint: 9, scanButton: false, scanText: 'Point at a product barcode' });
-  return (r && (r.ScanResult || r.scanResult || '') || '').trim();
+  if (!B || typeof B.scanBarcode !== 'function') return { available: false, code: '' };
+  try {
+    const r = await B.scanBarcode({ hint: 9, scanButton: false, scanText: 'Point at a product barcode' });
+    return { available: true, code: (r && (r.ScanResult || r.scanResult || '') || '').trim() };
+  } catch (e) {
+    return { available: true, code: '' };
+  }
 }
 async function startBarcodeScan() {
-  try {
-    const native = await scanBarcodeNative();
-    if (native) { scanToCart(native); return; }
-  } catch (e) {}
+  const native = await scanBarcodeNative();
+  if (native.available) {
+    if (native.code) scanToCart(native.code);
+    return;
+  }
   if (!('BarcodeDetector' in window)) { toast(T('scan.need_browser'), 'err'); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(T('scan.need_https'), 'err'); return; }
   try {
@@ -5816,9 +5836,10 @@ function importInventoryCsv() {
     try {
       const text = await file.text();
       const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
-      if (lines.length < 2) { toast('Empty CSV file', 'err'); return; }
+      if (!lines.length) { toast('Empty CSV file', 'err'); return; }
       const first = _invParseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
       const hasHeader = first.some(h => h === 'name' || h === 'item' || h === 'product');
+      if (hasHeader && lines.length < 2) { toast('Empty CSV file', 'err'); return; }
       const col = (nameList, fallback) => {
         if (!hasHeader) return fallback;
         const idx = first.findIndex(h => nameList.includes(h));
@@ -6270,7 +6291,19 @@ async function openTxnDetail(id) {
       <span class="font-bold text-green-400 num">${peso(t.grandTotal)}</span>
     </div>
     ${(t.voidReason || t.returnReason) ? `<p class="text-[11px] text-gray-500 mb-3">Reason: ${esc(t.voidReason || t.returnReason)}</p>` : ''}
-    ${(() => { const vr = parseFloat((data.settings || {}).vatRate) || 0; return vr > 0 ? `<div class="flex justify-between text-[11px] text-gray-500 mb-3"><span>VAT (${vr}%) incl.</span><span class="num">${peso((t.grandTotal || 0) * vr / (100 + vr))}</span></div>` : ''; })()}
+    ${(() => {
+      if (t.status === 'voided' || t.status === 'return' || Number(t.scDiscount) > 0) return '';
+      if (t.vatAmount != null) {
+        const va = Number(t.vatAmount) || 0;
+        const vrPct = ((Number(t.vatRate) || 0) * (Number(t.vatRate) > 1 ? 1 : 100)).toFixed(0);
+        return va > 0 ? `<div class="flex justify-between text-[11px] text-gray-500 mb-3"><span>VAT (${vrPct}%) incl.</span><span class="num">${peso(va)}</span></div>` : '';
+      }
+      const s = data.settings || {};
+      const vatOn = (typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) || s.registeredForVat === 'true';
+      const vrRaw = parseFloat(s.vatRate) || 0;
+      const vrPct = vrRaw > 1 ? vrRaw : vrRaw * 100;
+      return (vatOn && vrPct > 0) ? `<div class="flex justify-between text-[11px] text-gray-500 mb-3"><span>VAT (${vrPct.toFixed(0)}%) incl.</span><span class="num">${peso((t.grandTotal || 0) * vrPct / (100 + vrPct))}</span></div>` : '';
+    })()}
     <div class="grid grid-cols-2 gap-2">
       <button onclick="printSaleReceipt(${jsArg(t.invoiceNo || '')})" class="btn btn-ghost btn-sm"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>${T('txn.print')}</button>
       ${(canReturn || (owner && t.status !== 'voided' && t.status !== 'return')) ? `<input id="txn-reason" type="text" maxlength="200" placeholder="Reason (optional)" autocomplete="off" class="inp col-span-2" style="height:2.4rem" />` : ''}
@@ -6375,7 +6408,7 @@ async function returnTxn(id) {
     body.items = [...returnSel]
       .map(i => detailTxn.items[i])
       .filter(Boolean)
-      .map(it => ({ invId: it.invId ?? null, description: it.description || it.name || '', qty: 1 }));
+      .map(it => ({ invId: it.invId ?? null, description: it.description || it.name || '', variantName: it.variantName || null, qty: 1 }));
   }
   try {
     const r = await apiPost('/api/returns', body);
@@ -7315,14 +7348,12 @@ function editPO(id) {
   poItems = (po.items || []).map(i => ({ invId: i.invId || null, name: i.name || 'Item', price: i.price || 0, qty: i.qty || 1 }));
   addPO();
   poRenderCart();
-  setTimeout(() => {
-    try {
-      const sel = document.getElementById('po-supplier');
-      if (sel && po.supplierId) sel.value = String(po.supplierId);
-      const btn = document.getElementById('po-submit-btn');
-      if (btn && btn.lastChild) btn.lastChild.textContent = 'Save changes';
-    } catch (e) {}
-  }, 30);
+  try {
+    const sel = document.getElementById('po-supplier');
+    if (sel && po.supplierId) sel.value = String(po.supplierId);
+    const btn = document.getElementById('po-submit-btn');
+    if (btn && btn.lastChild) btn.lastChild.textContent = 'Save changes';
+  } catch (e) {}
 }
 
 // ===== src/mobile/view-reports.js =====

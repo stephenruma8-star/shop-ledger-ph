@@ -180,7 +180,19 @@ async function openTxnDetail(id) {
       <span class="font-bold text-green-400 num">${peso(t.grandTotal)}</span>
     </div>
     ${(t.voidReason || t.returnReason) ? `<p class="text-[11px] text-gray-500 mb-3">Reason: ${esc(t.voidReason || t.returnReason)}</p>` : ''}
-    ${(() => { const vr = parseFloat((data.settings || {}).vatRate) || 0; return vr > 0 ? `<div class="flex justify-between text-[11px] text-gray-500 mb-3"><span>VAT (${vr}%) incl.</span><span class="num">${peso((t.grandTotal || 0) * vr / (100 + vr))}</span></div>` : ''; })()}
+    ${(() => {
+      if (t.status === 'voided' || t.status === 'return' || Number(t.scDiscount) > 0) return '';
+      if (t.vatAmount != null) {
+        const va = Number(t.vatAmount) || 0;
+        const vrPct = ((Number(t.vatRate) || 0) * (Number(t.vatRate) > 1 ? 1 : 100)).toFixed(0);
+        return va > 0 ? `<div class="flex justify-between text-[11px] text-gray-500 mb-3"><span>VAT (${vrPct}%) incl.</span><span class="num">${peso(va)}</span></div>` : '';
+      }
+      const s = data.settings || {};
+      const vatOn = (typeof IS_STANDALONE !== 'undefined' && IS_STANDALONE) || s.registeredForVat === 'true';
+      const vrRaw = parseFloat(s.vatRate) || 0;
+      const vrPct = vrRaw > 1 ? vrRaw : vrRaw * 100;
+      return (vatOn && vrPct > 0) ? `<div class="flex justify-between text-[11px] text-gray-500 mb-3"><span>VAT (${vrPct.toFixed(0)}%) incl.</span><span class="num">${peso((t.grandTotal || 0) * vrPct / (100 + vrPct))}</span></div>` : '';
+    })()}
     <div class="grid grid-cols-2 gap-2">
       <button onclick="printSaleReceipt(${jsArg(t.invoiceNo || '')})" class="btn btn-ghost btn-sm"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>${T('txn.print')}</button>
       ${(canReturn || (owner && t.status !== 'voided' && t.status !== 'return')) ? `<input id="txn-reason" type="text" maxlength="200" placeholder="Reason (optional)" autocomplete="off" class="inp col-span-2" style="height:2.4rem" />` : ''}
@@ -285,7 +297,7 @@ async function returnTxn(id) {
     body.items = [...returnSel]
       .map(i => detailTxn.items[i])
       .filter(Boolean)
-      .map(it => ({ invId: it.invId ?? null, description: it.description || it.name || '', qty: 1 }));
+      .map(it => ({ invId: it.invId ?? null, description: it.description || it.name || '', variantName: it.variantName || null, qty: 1 }));
   }
   try {
     const r = await apiPost('/api/returns', body);

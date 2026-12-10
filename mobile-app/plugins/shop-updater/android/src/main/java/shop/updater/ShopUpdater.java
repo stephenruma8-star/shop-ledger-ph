@@ -39,6 +39,7 @@ public class ShopUpdater extends Plugin {
             return;
         }
         Context ctx = getContext();
+        final Context appCtx = ctx.getApplicationContext();
         // Android 8+: sideloading needs a per-app opt-in first.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!ctx.getPackageManager().canRequestPackageInstalls()) {
@@ -54,7 +55,7 @@ public class ShopUpdater extends Plugin {
         }
         try {
             if (receiver != null) {
-                try { ctx.unregisterReceiver(receiver); } catch (Exception ignored) {}
+                try { appCtx.unregisterReceiver(receiver); } catch (Exception ignored) {}
                 receiver = null;
             }
             DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
@@ -62,6 +63,12 @@ public class ShopUpdater extends Plugin {
                 call.reject("no download service on this device");
                 return;
             }
+            // Drop any leftover APK with the same name first so DownloadManager
+            // never renames the fresh file to *-1.apk while we verify fName.
+            try {
+                File prev = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fileName);
+                if (prev.exists()) prev.delete();
+            } catch (Exception ignored) {}
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             req.setTitle("Shop Ledger update");
             req.setDescription("Downloading new version…");
@@ -86,9 +93,10 @@ public class ShopUpdater extends Plugin {
                 public void onReceive(Context c, Intent intent) {
                     long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
                     if (id != downloadId) return;
-                    try { c.unregisterReceiver(this); } catch (Exception ignored) {}
+                    try { appCtx.unregisterReceiver(this); } catch (Exception ignored) {}
                     receiver = null;
                     boolean ok = false;
+                    String localUriStr = null;
                     try {
                         DownloadManager.Query q = new DownloadManager.Query().setFilterById(downloadId);
                         Cursor cur = fdm.query(q);
@@ -97,58 +105,70 @@ public class ShopUpdater extends Plugin {
                                 if (cur.moveToFirst()) {
                                     int st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
                                     ok = (st == DownloadManager.STATUS_SUCCESSFUL);
+                                    int uriCol = cur.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI);
+                                    if (uriCol >= 0) localUriStr = cur.getString(uriCol);
                                 }
                             } finally { try { cur.close(); } catch (Exception ignored) {} }
                         }
                     } catch (Exception ignored) {}
-if (ok) {
-                        try {
-                            File apk = new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fName);
-                            // Integrity gate: never hand an unverified APK to the installer.
-                            if (!apk.isFile() || apk.length() == 0) {
-                                toastSafe(c, "Update blocked: download missing");
-                                return;
-                            }
-                            if (expectedSha256 != null && !expectedSha256.isEmpty()) {
-                                String want = expectedSha256.trim().toLowerCase();
-                                if (want.startsWith("sha256:")) want = want.substring(7);
-                                String got = sha256Hex(apk);
-                                if (got == null || !got.equalsIgnoreCase(want)) {
-                                    try { apk.delete(); } catch (Exception ignored) {}
-                                    toastSafe(c, "Update blocked: checksum mismatch");
-                                    return;
-                                }
-                            }
-                            String apkSigner = apkSignerSha256(c, apk.getAbsolutePath());
-                            String ownSigner = ownSignerSha256(c);
-                            if (apkSigner == null || ownSigner == null || !apkSigner.equalsIgnoreCase(ownSigner)) {
-                                try { apk.delete(); } catch (Exception ignored) {}
-                                toastSafe(c, "Update blocked: signature mismatch");
-                                return;
-                            }
-                            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", apk);
-                            Intent ins = new Intent(Intent.ACTION_VIEW);
-                            ins.setDataAndType(uri, "application/vnd.android.package-archive");
-                            ins.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                            // Some Android versions only grant the URI through
-                            // the intent's clip data, not the data field.
-                            ins.setClipData(ClipData.newRawUri("", uri));
-                            c.startActivity(ins);
-                            return;
-                        } catch (Exception ignored) {}
+                    if (!ok) {
+                        toastSafe(appCtx, "Update download failed — try the browser option");
+                        return;
                     }
-                    try { Toast.makeText(c, "Update downloaded - open Downloads and tap the APK to install", Toast.LENGTH_LONG).show(); } catch (Exception ignored) {}
+                    try {
+                        File apk = null;
+                        if (localUriStr != null && localUriStr.startsWith("file://")) {
+                            String p = Uri.parse(localUriStr).getPath();
+                            if (p != null) apk = new File(p);
+                        }
+                        if (apk == null || !apk.isFile()) {
+                            apk = new File(appCtx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fName);
+                        }
+                        // Integrity gate: never hand an unverified APK to the installer.
+                        if (!apk.isFile() || apk.length() == 0) {
+                            toastSafe(appCtx, "Update blocked: download missing");
+                            return;
+                        }
+                        if (expectedSha256 != null && !expectedSha256.isEmpty()) {
+                            String want = expectedSha256.trim().toLowerCase();
+                            if (want.startsWith("sha256:")) want = want.substring(7);
+                            String got = sha256Hex(apk);
+                            if (got == null || !got.equalsIgnoreCase(want)) {
+                                try { apk.delete(); } catch (Exception ignored) {}
+                                toastSafe(appCtx, "Update blocked: checksum mismatch");
+                                return;
+                            }
+                        }
+                        String apkSigner = apkSignerSha256(appCtx, apk.getAbsolutePath());
+                        String ownSigner = ownSignerSha256(appCtx);
+                        if (apkSigner == null || ownSigner == null || !apkSigner.equalsIgnoreCase(ownSigner)) {
+                            try { apk.delete(); } catch (Exception ignored) {}
+                            toastSafe(appCtx, "Update blocked: signature mismatch");
+                            return;
+                        }
+                        Uri uri = FileProvider.getUriForFile(appCtx, appCtx.getPackageName() + ".fileprovider", apk);
+                        Intent ins = new Intent(Intent.ACTION_VIEW);
+                        ins.setDataAndType(uri, "application/vnd.android.package-archive");
+                        ins.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        // Some Android versions only grant the URI through
+                        // the intent's clip data, not the data field.
+                        ins.setClipData(ClipData.newRawUri("", uri));
+                        appCtx.startActivity(ins);
+                        return;
+                    } catch (Exception ignored) {}
+                    toastSafe(appCtx, "Update downloaded — tap the install prompt or try the browser option");
                 }
             };
             try {
-                // Android 13+ throws SecurityException without an explicit export flag.
+                // DownloadManager broadcasts completion from an external system process,
+                // so Android 13/14+ needs RECEIVER_EXPORTED to deliver it.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    ctx.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_NOT_EXPORTED);
+                    appCtx.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_EXPORTED);
                 } else {
-                    ctx.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
+                    appCtx.registerReceiver(receiver, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE));
                 }
             } catch (Exception e) {
-                try { ctx.unregisterReceiver(receiver); } catch (Exception ignored) {}
+                try { appCtx.unregisterReceiver(receiver); } catch (Exception ignored) {}
                 receiver = null;
                 call.reject(e.getMessage() != null ? e.getMessage() : "Could not watch download");
                 return;

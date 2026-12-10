@@ -125,6 +125,7 @@ async function encryptStandaloneDb() {
     await S.createConnection({ database: DBN, version: 1, encrypted: true, mode: 'secret', readonly: false });
     if (typeof S.setEncryptionSecret === 'function') await S.setEncryptionSecret({ database: DBN, passphrase: key });
     await S.open({ database: DBN, readonly: false });
+    await initStore(_db());
     await apiPost('/api/backup/import', { backup });
     const after = await apiGet('/api/backup/export');
     if (JSON.stringify(_countRows(backup)) !== JSON.stringify(_countRows(after && after.backup))) {
@@ -141,6 +142,7 @@ async function encryptStandaloneDb() {
       await S.deleteDatabase({ database: DBN });
       await S.createConnection({ database: DBN, version: 1, encrypted: false, mode: 'no-encryption', readonly: false });
       await S.open({ database: DBN, readonly: false });
+      await initStore(_db());
       if (backup) await apiPost('/api/backup/import', { backup });
     } catch (e3) {}
     feelErr();
@@ -271,6 +273,7 @@ async function recoverDbFromBackupFile() {
     }
     if (encrypted && typeof slpSaveDbPassphrase === 'function') await slpSaveDbPassphrase(key);
     else { try { localStorage.removeItem('slpDbPassphrase'); localStorage.removeItem('slpDbEncrypted'); } catch (e) {} }
+    try { await S.closeConnection({ database: DBN, readonly: false }); } catch (e) {}
     await initStore(await makeCapacitorDriver());
     await apiPost('/api/backup/import', { backup: inner });
     const ov = document.getElementById('db-recovery-overlay');

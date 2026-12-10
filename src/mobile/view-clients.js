@@ -91,8 +91,9 @@ async function importClientsCsv() {
     try {
       const text = await file.text();
       const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
-      if (lines.length < 2) { toast('Empty file', 'err'); return; }
+      if (!lines.length) { toast('Empty file', 'err'); return; }
       const hasHeader = /^"?name"?\s*,/i.test(lines[0]);
+      if (hasHeader && lines.length < 2) { toast('Empty file', 'err'); return; }
       const rows = (hasHeader ? lines.slice(1) : lines).map(l => {
         const p = parseCsvLine(l);
         return { name: p[0] || '', phone: p[1] || '', address: p[2] || '', balance: parseFloat(p[3]) || 0 };
