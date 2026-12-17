@@ -326,7 +326,7 @@ function popEl(el) {
   el.classList.remove('badge-pop'); void el.offsetWidth; el.classList.add('badge-pop');
 }
 function updateCartUI() {
-  const c = cart.reduce((s, i) => s + i.qty, 0);
+  const c = Math.round(cart.reduce((s, i) => s + i.qty, 0) * 1000) / 1000;
   const btn = document.getElementById('cart-count');
   if (btn) { if (btn.textContent !== String(c)) { btn.textContent = c; popEl(btn); } }
   const badge = document.getElementById('cart-badge');

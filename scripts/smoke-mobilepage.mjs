@@ -1014,6 +1014,30 @@ try {
   await gcall(`stocktakeInput(1, '19')`);
   ok(getEl('st-c-1').value === '19', 'stocktakeInput updates typed count without losing state');
 
+  // Descriptive Qty/Name entry (e.g. "2 sacks", "sack", "1.5 bags")
+  await gcall(`startNewSale()`);
+  await gcall(`manualItem()`);
+  getEl('m-name').value = 'Jasmine Rice';
+  getEl('m-price').value = '1200';
+  getEl('m-qty').value = '2 sacks';
+  ok(getEl('modal-root').innerHTML.includes('type="text"') && getEl('modal-root').innerHTML.includes('id="m-qty"'), 'manual item qty accepts descriptive text');
+  await gcall(`addManualItem()`);
+  getEl('m-name').value = 'Sugar';
+  getEl('m-price').value = '80';
+  getEl('m-qty').value = 'sack';
+  await gcall(`addManualItem()`);
+  await gcall(`closeQuick()`);
+  const qLines = gget(`cart.map(c => ({ name: c.name, qty: c.qty, qtyName: c.qtyName }))`);
+  ok(qLines.length === 2 && qLines[0].qty === 2 && qLines[0].qtyName === '2 sacks' && qLines[1].qty === 1 && qLines[1].qtyName === 'sack', 'manual item parses descriptive qty/name accurately');
+  gcall(`cartStep(0, 1)`);
+  ok(gget(`cart[0].qty === 3 && cart[0].qtyName === '3 sacks'`), 'cartStep preserves descriptive unit suffix');
+  const qTxn = { invoiceNo: 'INV-Q1', date: todayStr, grandTotal: 3680, subtotal: 3680, items: [{ description: 'Jasmine Rice', name: '3 sacks', qtyName: '3 sacks', qty: 3, unitCost: 1200, amount: 3600 }] };
+  ok(String(gcall(`bondReceiptHtml(${JSON.stringify(qTxn)})`)).includes('3 sacks'), 'bond receipt renders descriptive Qty/Name');
+  ok(String(gcall(`receiptLines(${JSON.stringify(qTxn)}).join('\\n')`)).includes('3 sacks x P1200.00'), 'thermal receipt lines render descriptive Qty/Name');
+  ok(String(gcall(`buildReceiptText(${JSON.stringify(qTxn)}, {})`)).includes('3 sacks x '), 'shared receipt text renders descriptive Qty/Name');
+  ok(String(gcall(`clientStatementBondBody({ client: { name: 'Maria', balance: 3600 }, sales: [${JSON.stringify(qTxn)}], payments: [] })`)).includes('3 sacks'), 'client statement renders descriptive Qty/Name');
+  gget(`(function(){ cart.length = 0; updateCartUI(); })()`);
+
   if (failures === 0) {
     console.log('MOBILE PAGE OK: boots via 8 /api endpoints, 11 views render, cart sale + quick sell + out-of-stock guard + Bayad + expenses + PO + reports + settings + offline queue/Sync-now all verified');
     process.exit(0);

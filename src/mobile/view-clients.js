@@ -165,7 +165,7 @@ async function openClientDetail(id) {
           </div>
           ${(t.items || []).length ? `<div class="mt-1 mb-0.5 pl-2 border-l border-white/10 space-y-0.5">${(t.items || []).map(i => `
             <div class="flex justify-between gap-2 text-[11px] text-gray-500">
-              <span class="truncate">${esc(i.description || i.name || '')}${i.variantName ? ` (${esc(i.variantName)})` : ''} <span class="text-gray-600">x${i.qty || 1}</span>${(i.intRate || 0) > 0 ? ` <span class="text-amber-500">+${i.intRate}%</span>` : ''}</span>
+              <span class="truncate">${esc(i.description || i.name || '')}${i.variantName ? ` (${esc(i.variantName)})` : ''} <span class="text-gray-600">${(() => { const ql = itemQtyDisplay(i); return esc(/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? ('x' + (i.qty || ql)) : ql); })()}</span>${(i.intRate || 0) > 0 ? ` <span class="text-amber-500">+${i.intRate}%</span>` : ''}</span>
               <span class="num shrink-0">${peso(i.amount || ((i.qty || 1) * (i.unitCost || 0)))}</span>
             </div>`).join('')}</div>` : ''}
         </div>`).join('') || `<p class="text-[11px] text-gray-500">${T('cli.no_history')}</p>`}
@@ -473,7 +473,8 @@ function clientStatementRows(h) {
     const status = t.status ? String(t.status) : '';
     if (items.length) {
       items.forEach(i => {
-        const qty = Number(i.qty) || parseFloat(i.name) || 1;
+        const qty = itemQtyNum(i);
+        const qtyName = itemQtyDisplay(i);
         const unit = Number(i.unitCost ?? i.price) || 0;
         const rate = Number(i.intRate) || 0;
         const rawDate = String(i.date || t.date || t.createdAt || '').slice(0, 10);
@@ -481,7 +482,7 @@ function clientStatementRows(h) {
         const desc = i.description || (isNaN(parseFloat(i.name)) ? i.name : '') || 'Item';
         rows.push({
           kind: 'sale', date: rawDate, at: String(t.createdAt || ''),
-          desc, variant: i.variantName || '', qty, unit, rate, amt, ref, status
+          desc, variant: i.variantName || '', qty, qtyName, unit, rate, amt, ref, status
         });
       });
     } else {
@@ -525,7 +526,7 @@ function clientStatementBondBody(h, opts) {
     return `<tr>
       <td class="bond-date">${esc(bondShortDate(r.date))}</td>
       <td>${desc}</td>
-      <td class="num">${r.qty === '' ? '' : r.qty}</td>
+      <td class="bond-qty">${r.qty === '' ? '' : esc(r.qtyName || r.qty)}</td>
       <td class="num">${r.unit === '' ? '' : money(r.unit)}</td>
       <td class="num">${r.rate === '' ? '' : r.rate + '%'}</td>
       <td class="num">${r.amt < 0 ? '-' + money(Math.abs(r.amt)) : money(r.amt)}</td>

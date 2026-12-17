@@ -162,12 +162,15 @@ async function openTxnDetail(id) {
     ${canReturn && (t.items || []).length ? `<p class="text-[11px] text-gray-500 mb-2">${T('ret.pick_hint')}</p>` : ''}
     <div class="space-y-1.5 mb-3">
       ${(t.items || []).map((it, idx) => {
-        const qty = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1; const payoff = (parseFloat(it.amount) || 0) > 0 ? parseFloat(it.amount) : qty * (it.unitCost || it.price || 0);
+        const qty = itemQtyNum(it);
+        const ql = itemQtyDisplay(it);
+        const qShow = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? ('x' + qty) : ql;
+        const payoff = (parseFloat(it.amount) || 0) > 0 ? parseFloat(it.amount) : qty * (it.unitCost || it.price || 0);
         const clientBal = t.clientId ? ((((data.clients || []).find(x => String(x.id) === String(t.clientId))) || {}).balance || 0) : 0;
         const canSettle = t.clientId && (t.status === 'pending') && t.paymentMethod !== 'Cash' && !it.settled && clientBal > 0;
         return `<div class="py-1">
         <div class="flex justify-between text-sm gap-2 ${canReturn ? 'rounded-xl px-2 -mx-2 py-1' : ''}" ${canReturn ? `id="ret-line-${idx}" onclick="toggleReturnLine(${idx})" style="cursor:pointer"` : ''}>
-          <span class="text-gray-200 truncate">${esc(it.description || it.name || 'Item')} <span class="text-gray-500">x${qty}</span></span>
+          <span class="text-gray-200 truncate">${esc(it.description || it.name || 'Item')} <span class="text-gray-500">${esc(qShow)}</span></span>
           <span class="num shrink-0">${peso(qty * (it.unitCost || it.price || 0))}</span>
         </div>
         ${it.settled ? `<div class="text-[11px] text-green-400 font-semibold mt-0.5">${esc(T('txn.settled_chip', { amt: peso(it.settled.amount), date: it.settled.date || '' }))}</div>`
@@ -333,13 +336,15 @@ function receiptLines(t) {
   if (t.clientName && t.clientName !== 'Walk-in') L.push(clip('Client: ' + t.clientName));
   L.push('-'.repeat(W));
   (t.items || []).forEach(it => {
-    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
+    const q = itemQtyNum(it);
+    const ql = itemQtyDisplay(it);
+    const qLabel = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? String(q) : ql;
     const p = it.unitCost || it.price || 0;
     const amt = Number(it.amount) || (q * p);
     const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
     L.push(label.slice(0, W));
     const intTxt = Number(it.intRate) > 0 ? ' +' + it.intRate + '%' : '';
-    L.push(row2('  ' + q + ' x ' + pesoPlain(p) + intTxt, pesoPlain(amt)));
+    L.push(row2('  ' + qLabel + ' x ' + pesoPlain(p) + intTxt, pesoPlain(amt)));
   });
   L.push('-'.repeat(W));
   L.push(row2('Subtotal:', pesoPlain(t.subtotal)));
@@ -381,12 +386,14 @@ function buildReceiptText(t, shop) {
   if (t.clientName && t.clientName !== 'Walk-in') L.push('Client: ' + t.clientName);
   L.push('--------------------------------');
   (t.items || []).forEach(it => {
-    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
+    const q = itemQtyNum(it);
+    const ql = itemQtyDisplay(it);
+    const qLabel = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? String(q) : ql;
     const p = it.unitCost || it.price || 0;
     const amt = Number(it.amount) || (q * p);
     const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
     const intTxt = Number(it.intRate) > 0 ? ' (+' + it.intRate + '%)' : '';
-    L.push(`${label}  ${q} x ${peso(p)}${intTxt} = ${peso(amt)}`);
+    L.push(`${label}  ${qLabel} x ${peso(p)}${intTxt} = ${peso(amt)}`);
   });
   L.push('--------------------------------');
   if (t.subtotal != null) L.push('Subtotal: ' + peso(t.subtotal));
@@ -451,8 +458,8 @@ function bondReceiptCss(opts) {
 .bond-receipt .bond-meta b{font-weight:700;color:#000}
 .bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.35rem 0 0;${tblOuter};table-layout:fixed}
 .bond-receipt table.bond-table col.c-date{width:16%}
-.bond-receipt table.bond-table col.c-desc{width:34%}
-.bond-receipt table.bond-table col.c-qty{width:11%}
+.bond-receipt table.bond-table col.c-desc{width:31%}
+.bond-receipt table.bond-table col.c-qty{width:14%}
 .bond-receipt table.bond-table col.c-unit{width:14%}
 .bond-receipt table.bond-table col.c-int{width:10%}
 .bond-receipt table.bond-table col.c-amt{width:15%}
@@ -461,6 +468,7 @@ function bondReceiptCss(opts) {
 .bond-receipt table.bond-table tbody tr:nth-child(odd){background:#ffffff}
 .bond-receipt table.bond-table tbody tr:nth-child(even){background:${evenBg}}
 .bond-receipt table.bond-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bond-receipt table.bond-table .bond-qty{text-align:right;word-break:break-word;font-variant-numeric:tabular-nums}
 .bond-receipt table.bond-table .bond-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.84rem}
 .bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.5rem;${totOuter}}
 .bond-receipt .bond-totals td{padding:.34rem .48rem;${totTdBorder};color:#000;font-size:.9rem;text-align:left}
@@ -479,14 +487,15 @@ function bondReceiptHtml(t, opts) {
   const s = (typeof data !== 'undefined' && data.settings) || {};
   const money = (n) => peso(n);
   const rows = (t.items || []).map(i => {
-    // Desktop sale lines store the quantity in `name`; phone lines use `qty`.
-    const qty = Number(i.qty) || parseFloat(i.name) || 1;
+    // Desktop sale lines store the quantity/label in `name`; phone lines carry `qty` + `qtyName`.
+    const qty = itemQtyNum(i);
+    const qtyLabel = itemQtyDisplay(i);
     const unit = Number(i.unitCost ?? i.price) || 0;
     const rate = Number(i.intRate) || 0;
     const rawDate = String(i.date || t.date || t.createdAt || '').slice(0, 10);
     const amt = Number(i.amount) || qty * unit + lineIntCalc(qty * unit, rate, rawDate);
     const desc = i.description || (isNaN(parseFloat(i.name)) ? i.name : '') || 'Item';
-    return `<tr><td class="bond-date">${esc(bondShortDate(rawDate))}</td><td>${esc(desc)}${i.variantName ? ' - ' + esc(i.variantName) : ''}</td><td class="num">${qty}</td><td class="num">${money(unit)}</td><td class="num">${rate}%</td><td class="num">${money(amt)}</td></tr>`;
+    return `<tr><td class="bond-date">${esc(bondShortDate(rawDate))}</td><td>${esc(desc)}${i.variantName ? ' - ' + esc(i.variantName) : ''}</td><td class="bond-qty">${esc(qtyLabel)}</td><td class="num">${money(unit)}</td><td class="num">${rate}%</td><td class="num">${money(amt)}</td></tr>`;
   }).join('');
   const sc = Number(t.scDiscount) || 0;
   const extraDisc = Math.max(0, (Number(t.discount) || 0) - sc);

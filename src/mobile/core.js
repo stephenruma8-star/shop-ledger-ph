@@ -117,6 +117,7 @@ let cart = [];
 let currentView = 'home';
 let navModalOpen = false;
 let qStepQty = 1;
+let qStepQtyName = '1';
 let poItems = [];
 
 function getClaim() {
@@ -467,6 +468,47 @@ function bondShortDate(v) {
   const raw = String(v || '').slice(0, 10);
   const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : raw;
+}
+/** Parses desktop-style Qty/Name text (e.g. "2 sacks", "sack", "1.5 kg") into numeric qty + preserved label. */
+function parseQtyNameInput(raw) {
+  const txt = String(raw == null ? '' : raw).trim().slice(0, 40);
+  const m = txt.match(/^(\d+(?:\.\d+)?|\.\d+)/);
+  const n = m ? parseFloat(m[1]) : NaN;
+  const qty = (Number.isFinite(n) && n > 0) ? Math.round(n * 1000) / 1000 : 1;
+  return { qty, qtyName: txt || '1' };
+}
+/** Updates the leading number in a descriptive Qty/Name string when stepping +/- while keeping any unit suffix. */
+function stepQtyNameText(rawName, nextNum) {
+  const q = Math.max(0.001, Math.round((Number(nextNum) || 1) * 1000) / 1000);
+  const txt = String(rawName == null ? '' : rawName).trim();
+  if (!txt || /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(txt)) return String(q);
+  if (/^(?:\d+(?:\.\d+)?|\.\d+)/.test(txt)) return txt.replace(/^(?:\d+(?:\.\d+)?|\.\d+)/, String(q));
+  return q + ' ' + txt;
+}
+/** Resolves the display label for a sale line's Qty/Name column (prefers descriptive name/qtyName when distinct from description). */
+function itemQtyDisplay(it) {
+  if (!it) return '1';
+  const qn = (it.qtyName != null && String(it.qtyName).trim() !== '') ? String(it.qtyName).trim() : '';
+  if (qn) return qn;
+  const desc = String(it.description || '').trim();
+  const nm = String(it.name || '').trim();
+  if (desc && nm && nm !== desc) return nm;
+  const q = Number(it.qty);
+  return String((it.qty != null && it.qty !== '' && Number.isFinite(q)) ? q : 1);
+}
+/** Resolves the numeric multiplier from a saved sale item line. */
+function itemQtyNum(it) {
+  if (!it) return 1;
+  const q = parseFloat(it.qty);
+  if (Number.isFinite(q) && q !== 0) return q;
+  const m = String(it.qtyName || it.name || '').trim().match(/^-?(?:\d+(?:\.\d+)?|\.\d+)/);
+  if (m) { const k = parseFloat(m[0]); if (Number.isFinite(k) && k !== 0) return k; }
+  return 1;
+}
+/** Default Qty/Name string for an inventory item (includes non-pcs unit, e.g. "1 sack"). */
+function defaultQtyNameFor(item) {
+  const u = item && item.unit ? String(item.unit).trim() : '';
+  return (u && u.toLowerCase() !== 'pcs') ? ('1 ' + u) : '1';
 }
 // Share chain used by receipts and reports: native sheet → Web Share API
 // → clipboard, whichever this phone supports.

@@ -265,7 +265,7 @@ setTimeout(function () {
 <script>
 
 // ===== src/shared/whats-new.json =====
-const SHOP_WHATS_NEW = [{"id":"desktop-3.37.39","app":"desktop","version":"3.37.39","date":"2026-11-26","title":{"en":"What's New is here","fil":"Nandito na ang Ano'ng Bago"},"changes":[{"type":"new","text":{"en":"A What's New button in the sidebar opens the latest release notes, with a dot when something is unseen.","fil":"May What's New button sa sidebar na nagbubukas ng pinakabagong release notes, may dot kapag may hindi pa nabasa."}},{"type":"new","text":{"en":"Release notes are written in English and Filipino, so the whole team can read what changed.","fil":"Nakasulat ang release notes sa English at Filipino, kaya mababasa ng buong team ang mga pagbabago."}},{"type":"improved","text":{"en":"No automatic popups: the dot waits until you open What's New yourself.","fil":"Walang kusang popup: hintayin ka ng dot hanggang ikaw mismo ang magbukas ng Ano'ng Bago."}}]},{"id":"mobile-4.8.66","app":"mobile","version":"4.8.66","date":"2026-12-10","title":{"en":"Print Gridlines & Style Toggles","fil":"Mga Toggle para sa Print Gridlines at Style"},"changes":[{"type":"new","text":{"en":"Added live Gridlines (Framed / Horizontal / Off), Zebra shading, Ink-saver total, and Shaded header toggles to Official Receipt, Client Statement, and Blank Debt Form previews.","fil":"Nagdagdag ng live Gridlines (Framed / Horizontal / Off), Zebra shading, Ink-saver total, at Shaded header toggles sa Official Receipt, Client Statement, at Blank Debt Form."}},{"type":"improved","text":{"en":"Saved print style preferences on device so system printing and PDF exports always match your selected preview style.","fil":"Naka-save ang iyong napiling print style sa device para pareho sa preview at sa aktuwal na print o PDF."}}]},{"id":"mobile-4.8.65","app":"mobile","version":"4.8.65","date":"2026-12-10","title":{"en":"Crisp Black Gridlines & Statement Payments Layout","fil":"Mas Malinaw na Black Gridlines at Payments sa Statement"},"changes":[{"type":"improved","text":{"en":"Applied pure black gridlines, uncolored headers, and sharper non-blurry print typography on Official Receipts, Client Statements, and Debt Record Forms.","fil":"Nilagyan ng purong itim na gridlines, walang kulay na header, at mas malinaw na teksto ang Official Receipt, Client Statement, at Debt Record Form."}},{"type":"improved","text":{"en":"Separated the Client Statement payments section at the bottom below the itemized sales list.","fil":"Inihiwalay ang seksyon ng mga bayad sa ibaba ng Client Statement, sa ilalim ng listahan ng items."}}]},{"id":"mobile-4.8.64","app":"mobile","version":"4.8.64","date":"2026-12-10","title":{"en":"Reliability, Updater & POS Bug Fixes","fil":"Mga Ayos sa Updater, Backup at POS"},"changes":[{"type":"fixed","text":{"en":"Fixed in-app APK updates on Android 13+ and SQLite backup encryption/recovery.","fil":"Inayos ang in-app APK update sa Android 13+ at ang SQLite backup encryption/recovery."}},{"type":"fixed","text":{"en":"Fixed multi-variant partial returns, SC/PWD VAT receipt display, PIN role switching, and scanner cancel handling.","fil":"Inayos ang multi-variant partial returns, SC/PWD VAT receipt, PIN role switching, at pag-cancel sa scanner."}},{"type":"improved","text":{"en":"Improved offline sync queue flushing, Bluetooth printer checklist detection, and Day mode contrast.","fil":"Pinahusay ang offline sync queue flushing, Bluetooth printer checklist, at linaw ng Day mode."}}]},{"id":"mobile-4.8.63","app":"mobile","version":"4.8.63","date":"2026-12-03","title":{"en":"New Dark Glass app icon and launch screen","fil":"Bagong Dark Glass na app icon at launch screen"},"changes":[{"type":"improved","text":{"en":"Updated the phone app icon to the new Dark Glass POS card with the Peso emblem, full adaptive icon support, and matching launch splash screens.","fil":"Pinalitan ang phone app icon ng bagong Dark Glass POS card na may simbolong Peso, buong adaptive icon support, at tugmang launch splash screens."}}]},{"id":"mobile-4.8.62","app":"mobile","version":"4.8.62","date":"2026-12-03","title":{"en":"Bluetooth printing, split payments, and stronger phone safety","fil":"Bluetooth printing, split payment, at mas matibay na seguridad sa phone"},"changes":[{"type":"new","text":{"en":"Bluetooth thermal printing and 32-column receipts join Wi-Fi printing, with immediate receipts after customer payments.","fil":"May Bluetooth thermal printing at 32-column receipts na bukod sa Wi-Fi printing, at may agad na resibo pagkabayad ng kliyente."}},{"type":"new","text":{"en":"Split cash + utang payments, client credit limits, optional cashier PIN gating, CSV inventory import, and unlimited item variants with own prices and barcodes.","fil":"May hati na bayad (cash + utang), credit limit sa kliyente, opsyonal na cashier PIN, CSV import ng paninda, at kahit ilang variants na may sariling presyo at barcode."}},{"type":"improved","text":{"en":"Phone security and accounting upgrades: Android Keystore DB protection with safe recovery, salted PIN lockout, Sync Queue viewer, COGS net profit, and saved SC/PWD & VAT breakdowns.","fil":"Mas ligtas na app at mas eksaktong kwenta: Android Keystore protection, salted PIN lockout, Sync Queue viewer, net profit na may COGS, at naka-save na SC/PWD at VAT."}}]},{"id":"mobile-4.8.61","app":"mobile","version":"4.8.61","date":"2026-11-26","title":{"en":"What's New on your phone","fil":"Ano'ng Bago sa phone mo"},"changes":[{"type":"new","text":{"en":"Tap the sparkle in the header or the Settings card to see the latest fixes and improvements.","fil":"Pindutin ang sparkle sa header o ang card sa Settings para makita ang pinakabagong fix at improvement."}},{"type":"new","text":{"en":"A dot on the header and a NEW badge in Settings appear until you open the notes.","fil":"May dot sa header at NEW badge sa Settings hanggang buksan mo ang notes."}},{"type":"improved","text":{"en":"Notes are in English and Filipino and follow your language setting.","fil":"Nasa English at Filipino ang notes at sumusunod sa language setting mo."}}]},{"id":"mobile-4.8.60","app":"mobile","version":"4.8.60","date":"2026-11-24","title":{"en":"Credit balances and clearer client status","fil":"Mga credit balance at mas malinaw na status ng kliyente"},"changes":[{"type":"new","text":{"en":"Credit balances now stay negative when you edit a client and are shown as CREDIT.","fil":"Nananatiling negative ang credit balance kapag in-edit ang kliyente at makikita bilang CREDIT."}},{"type":"improved","text":{"en":"Compact status chips (PAID, DUE, OVERDUE, CREDIT) now appear on Clients, Pay, New Sale, Debts, and Reports.","fil":"May compact status chips (PAID, DUE, OVERDUE, CREDIT) na sa Clients, Pay, New Sale, Debts, at Reports."}},{"type":"fixed","text":{"en":"Starting a new credit sale for a client with no balance clears an old past due date instead of marking the new utang overdue.","fil":"Kapag walang balanse ang kliyente, binubura ang lumang past due date sa bagong credit sale para hindi agad ma-overdue ang bagong utang."}},{"type":"improved","text":{"en":"Client status labels now follow your English or Filipino language setting.","fil":"Sumusunod na ang status labels sa English o Filipino na setting mo."}}]},{"id":"mobile-4.8.59","app":"mobile","version":"4.8.59","date":"2026-11-23","title":{"en":"Cleaner client statements","fil":"Mas malinis na statement ng kliyente"},"changes":[{"type":"new","text":{"en":"Client statements now print in the same invoice style as sales, with a running balance.","fil":"Ang statement ng kliyente ay katulad na ng invoice ng benta, may running balance."}},{"type":"improved","text":{"en":"The client's current status is printed on the statement.","fil":"Nakalathala na ang kasalukuyang status ng kliyente sa statement."}}]},{"id":"mobile-4.8.58","app":"mobile","version":"4.8.58","date":"2026-11-23","title":{"en":"Audit fixes for stock and statements","fil":"Mga audit fix sa stock at statement"},"changes":[{"type":"fixed","text":{"en":"Cart quantities can no longer go above the stock on hand.","fil":"Hindi na puwedeng lumampas ang dami sa cart sa available na stock."}},{"type":"fixed","text":{"en":"Returns and statement figures stay consistent after edits.","fil":"Nananatiling tugma ang returns at statement pagkatapos ng edits."}},{"type":"fixed","text":{"en":"Editing an inventory item keeps all of its saved fields.","fil":"Naiiwan ang lahat ng saved fields kapag in-edit ang inventory item."}}]},{"id":"desktop-3.37.38","app":"desktop","version":"3.37.38","date":"2026-11-19","title":{"en":"Print previews remember your paper","fil":"Naaalala ng print preview ang papel mo"},"changes":[{"type":"new","text":{"en":"Bond print previews now remember the selected paper size and orientation.","fil":"Naaalala na ng bond print preview ang napiling paper size at orientation."}},{"type":"improved","text":{"en":"Repeat printing takes fewer steps because your last choice is kept.","fil":"Mas mabilis mag-print muli dahil naka-save ang huling pinili mo."}}]},{"id":"desktop-3.37.37","app":"desktop","version":"3.37.37","date":"2026-11-19","title":{"en":"Clearer bond receipts","fil":"Mas malinaw na bond receipt"},"changes":[{"type":"improved","text":{"en":"Bond receipt item columns line up for easier reading.","fil":"Maayos nang nakahanay ang mga column ng item sa bond receipt."}},{"type":"fixed","text":{"en":"The Android back button now closes phone screens in the right order.","fil":"Tama na ang order ng pagsasara ng Android back button sa mga screen ng phone."}}]},{"id":"desktop-3.37.36","app":"desktop","version":"3.37.36","date":"2026-11-12","title":{"en":"Report, VAT, and backup fixes","fil":"Mga fix sa report, VAT, at backup"},"changes":[{"type":"fixed","text":{"en":"Report and export quantities now match the sales records.","fil":"Tugma na ang quantities sa reports at exports sa sales records."}},{"type":"fixed","text":{"en":"BIR VAT totals are calculated correctly.","fil":"Tama na ang pagkalkula ng BIR VAT totals."}},{"type":"fixed","text":{"en":"Backup restore no longer exposes saved secrets, and phone pairing is more stable.","fil":"Hindi na lumalabas ang saved secrets sa backup restore, at mas stable ang pairing ng phone."}}]}];
+const SHOP_WHATS_NEW = [{"id":"desktop-3.37.39","app":"desktop","version":"3.37.39","date":"2026-11-26","title":{"en":"What's New is here","fil":"Nandito na ang Ano'ng Bago"},"changes":[{"type":"new","text":{"en":"A What's New button in the sidebar opens the latest release notes, with a dot when something is unseen.","fil":"May What's New button sa sidebar na nagbubukas ng pinakabagong release notes, may dot kapag may hindi pa nabasa."}},{"type":"new","text":{"en":"Release notes are written in English and Filipino, so the whole team can read what changed.","fil":"Nakasulat ang release notes sa English at Filipino, kaya mababasa ng buong team ang mga pagbabago."}},{"type":"improved","text":{"en":"No automatic popups: the dot waits until you open What's New yourself.","fil":"Walang kusang popup: hintayin ka ng dot hanggang ikaw mismo ang magbukas ng Ano'ng Bago."}}]},{"id":"mobile-4.8.67","app":"mobile","version":"4.8.67","date":"2026-12-17","title":{"en":"Descriptive Qty / Name Entry","fil":"Deskriptibong Qty / Name sa Item"},"changes":[{"type":"new","text":{"en":"You can now type descriptive quantities like \"2 sacks\", \"1 bag\", or \"1.5 kg\" in Manual Item, Quick Sale, and Cart rows — shown across receipts and client statements.","fil":"Maaari ka nang mag-type ng deskriptibong dami tulad ng \"2 sacks\", \"1 bag\", o \"1.5 kg\" sa Manual Item, Quick Sale, at Cart — makikita sa resibo at client statement."}},{"type":"improved","text":{"en":"Stepping +/- preserves your unit text (e.g. \"2 sacks\" to \"3 sacks\"), and sales/returns support exact decimal quantities.","fil":"Napapanatili ng +/- ang yunit na teksto (hal. \"2 sacks\" papuntang \"3 sacks\"), at sinusuportahan na ng sales/returns ang decimal na dami."}}]},{"id":"mobile-4.8.66","app":"mobile","version":"4.8.66","date":"2026-12-10","title":{"en":"Print Gridlines & Style Toggles","fil":"Mga Toggle para sa Print Gridlines at Style"},"changes":[{"type":"new","text":{"en":"Added live Gridlines (Framed / Horizontal / Off), Zebra shading, Ink-saver total, and Shaded header toggles to Official Receipt, Client Statement, and Blank Debt Form previews.","fil":"Nagdagdag ng live Gridlines (Framed / Horizontal / Off), Zebra shading, Ink-saver total, at Shaded header toggles sa Official Receipt, Client Statement, at Blank Debt Form."}},{"type":"improved","text":{"en":"Saved print style preferences on device so system printing and PDF exports always match your selected preview style.","fil":"Naka-save ang iyong napiling print style sa device para pareho sa preview at sa aktuwal na print o PDF."}}]},{"id":"mobile-4.8.65","app":"mobile","version":"4.8.65","date":"2026-12-10","title":{"en":"Crisp Black Gridlines & Statement Payments Layout","fil":"Mas Malinaw na Black Gridlines at Payments sa Statement"},"changes":[{"type":"improved","text":{"en":"Applied pure black gridlines, uncolored headers, and sharper non-blurry print typography on Official Receipts, Client Statements, and Debt Record Forms.","fil":"Nilagyan ng purong itim na gridlines, walang kulay na header, at mas malinaw na teksto ang Official Receipt, Client Statement, at Debt Record Form."}},{"type":"improved","text":{"en":"Separated the Client Statement payments section at the bottom below the itemized sales list.","fil":"Inihiwalay ang seksyon ng mga bayad sa ibaba ng Client Statement, sa ilalim ng listahan ng items."}}]},{"id":"mobile-4.8.64","app":"mobile","version":"4.8.64","date":"2026-12-10","title":{"en":"Reliability, Updater & POS Bug Fixes","fil":"Mga Ayos sa Updater, Backup at POS"},"changes":[{"type":"fixed","text":{"en":"Fixed in-app APK updates on Android 13+ and SQLite backup encryption/recovery.","fil":"Inayos ang in-app APK update sa Android 13+ at ang SQLite backup encryption/recovery."}},{"type":"fixed","text":{"en":"Fixed multi-variant partial returns, SC/PWD VAT receipt display, PIN role switching, and scanner cancel handling.","fil":"Inayos ang multi-variant partial returns, SC/PWD VAT receipt, PIN role switching, at pag-cancel sa scanner."}},{"type":"improved","text":{"en":"Improved offline sync queue flushing, Bluetooth printer checklist detection, and Day mode contrast.","fil":"Pinahusay ang offline sync queue flushing, Bluetooth printer checklist, at linaw ng Day mode."}}]},{"id":"mobile-4.8.63","app":"mobile","version":"4.8.63","date":"2026-12-03","title":{"en":"New Dark Glass app icon and launch screen","fil":"Bagong Dark Glass na app icon at launch screen"},"changes":[{"type":"improved","text":{"en":"Updated the phone app icon to the new Dark Glass POS card with the Peso emblem, full adaptive icon support, and matching launch splash screens.","fil":"Pinalitan ang phone app icon ng bagong Dark Glass POS card na may simbolong Peso, buong adaptive icon support, at tugmang launch splash screens."}}]},{"id":"mobile-4.8.62","app":"mobile","version":"4.8.62","date":"2026-12-03","title":{"en":"Bluetooth printing, split payments, and stronger phone safety","fil":"Bluetooth printing, split payment, at mas matibay na seguridad sa phone"},"changes":[{"type":"new","text":{"en":"Bluetooth thermal printing and 32-column receipts join Wi-Fi printing, with immediate receipts after customer payments.","fil":"May Bluetooth thermal printing at 32-column receipts na bukod sa Wi-Fi printing, at may agad na resibo pagkabayad ng kliyente."}},{"type":"new","text":{"en":"Split cash + utang payments, client credit limits, optional cashier PIN gating, CSV inventory import, and unlimited item variants with own prices and barcodes.","fil":"May hati na bayad (cash + utang), credit limit sa kliyente, opsyonal na cashier PIN, CSV import ng paninda, at kahit ilang variants na may sariling presyo at barcode."}},{"type":"improved","text":{"en":"Phone security and accounting upgrades: Android Keystore DB protection with safe recovery, salted PIN lockout, Sync Queue viewer, COGS net profit, and saved SC/PWD & VAT breakdowns.","fil":"Mas ligtas na app at mas eksaktong kwenta: Android Keystore protection, salted PIN lockout, Sync Queue viewer, net profit na may COGS, at naka-save na SC/PWD at VAT."}}]},{"id":"mobile-4.8.61","app":"mobile","version":"4.8.61","date":"2026-11-26","title":{"en":"What's New on your phone","fil":"Ano'ng Bago sa phone mo"},"changes":[{"type":"new","text":{"en":"Tap the sparkle in the header or the Settings card to see the latest fixes and improvements.","fil":"Pindutin ang sparkle sa header o ang card sa Settings para makita ang pinakabagong fix at improvement."}},{"type":"new","text":{"en":"A dot on the header and a NEW badge in Settings appear until you open the notes.","fil":"May dot sa header at NEW badge sa Settings hanggang buksan mo ang notes."}},{"type":"improved","text":{"en":"Notes are in English and Filipino and follow your language setting.","fil":"Nasa English at Filipino ang notes at sumusunod sa language setting mo."}}]},{"id":"mobile-4.8.60","app":"mobile","version":"4.8.60","date":"2026-11-24","title":{"en":"Credit balances and clearer client status","fil":"Mga credit balance at mas malinaw na status ng kliyente"},"changes":[{"type":"new","text":{"en":"Credit balances now stay negative when you edit a client and are shown as CREDIT.","fil":"Nananatiling negative ang credit balance kapag in-edit ang kliyente at makikita bilang CREDIT."}},{"type":"improved","text":{"en":"Compact status chips (PAID, DUE, OVERDUE, CREDIT) now appear on Clients, Pay, New Sale, Debts, and Reports.","fil":"May compact status chips (PAID, DUE, OVERDUE, CREDIT) na sa Clients, Pay, New Sale, Debts, at Reports."}},{"type":"fixed","text":{"en":"Starting a new credit sale for a client with no balance clears an old past due date instead of marking the new utang overdue.","fil":"Kapag walang balanse ang kliyente, binubura ang lumang past due date sa bagong credit sale para hindi agad ma-overdue ang bagong utang."}},{"type":"improved","text":{"en":"Client status labels now follow your English or Filipino language setting.","fil":"Sumusunod na ang status labels sa English o Filipino na setting mo."}}]},{"id":"mobile-4.8.59","app":"mobile","version":"4.8.59","date":"2026-11-23","title":{"en":"Cleaner client statements","fil":"Mas malinis na statement ng kliyente"},"changes":[{"type":"new","text":{"en":"Client statements now print in the same invoice style as sales, with a running balance.","fil":"Ang statement ng kliyente ay katulad na ng invoice ng benta, may running balance."}},{"type":"improved","text":{"en":"The client's current status is printed on the statement.","fil":"Nakalathala na ang kasalukuyang status ng kliyente sa statement."}}]},{"id":"mobile-4.8.58","app":"mobile","version":"4.8.58","date":"2026-11-23","title":{"en":"Audit fixes for stock and statements","fil":"Mga audit fix sa stock at statement"},"changes":[{"type":"fixed","text":{"en":"Cart quantities can no longer go above the stock on hand.","fil":"Hindi na puwedeng lumampas ang dami sa cart sa available na stock."}},{"type":"fixed","text":{"en":"Returns and statement figures stay consistent after edits.","fil":"Nananatiling tugma ang returns at statement pagkatapos ng edits."}},{"type":"fixed","text":{"en":"Editing an inventory item keeps all of its saved fields.","fil":"Naiiwan ang lahat ng saved fields kapag in-edit ang inventory item."}}]},{"id":"desktop-3.37.38","app":"desktop","version":"3.37.38","date":"2026-11-19","title":{"en":"Print previews remember your paper","fil":"Naaalala ng print preview ang papel mo"},"changes":[{"type":"new","text":{"en":"Bond print previews now remember the selected paper size and orientation.","fil":"Naaalala na ng bond print preview ang napiling paper size at orientation."}},{"type":"improved","text":{"en":"Repeat printing takes fewer steps because your last choice is kept.","fil":"Mas mabilis mag-print muli dahil naka-save ang huling pinili mo."}}]},{"id":"desktop-3.37.37","app":"desktop","version":"3.37.37","date":"2026-11-19","title":{"en":"Clearer bond receipts","fil":"Mas malinaw na bond receipt"},"changes":[{"type":"improved","text":{"en":"Bond receipt item columns line up for easier reading.","fil":"Maayos nang nakahanay ang mga column ng item sa bond receipt."}},{"type":"fixed","text":{"en":"The Android back button now closes phone screens in the right order.","fil":"Tama na ang order ng pagsasara ng Android back button sa mga screen ng phone."}}]},{"id":"desktop-3.37.36","app":"desktop","version":"3.37.36","date":"2026-11-12","title":{"en":"Report, VAT, and backup fixes","fil":"Mga fix sa report, VAT, at backup"},"changes":[{"type":"fixed","text":{"en":"Report and export quantities now match the sales records.","fil":"Tugma na ang quantities sa reports at exports sa sales records."}},{"type":"fixed","text":{"en":"BIR VAT totals are calculated correctly.","fil":"Tama na ang pagkalkula ng BIR VAT totals."}},{"type":"fixed","text":{"en":"Backup restore no longer exposes saved secrets, and phone pairing is more stable.","fil":"Hindi na lumalabas ang saved secrets sa backup restore, at mas stable ang pairing ng phone."}}]}];
 
 // ===== src/mobile/icons.js =====
 // ---------- SHARED ICON SET ----------
@@ -462,6 +462,7 @@ let cart = [];
 let currentView = 'home';
 let navModalOpen = false;
 let qStepQty = 1;
+let qStepQtyName = '1';
 let poItems = [];
 
 function getClaim() {
@@ -812,6 +813,47 @@ function bondShortDate(v) {
   const raw = String(v || '').slice(0, 10);
   const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? m[2] + '/' + m[3] + '/' + m[1].slice(2) : raw;
+}
+/** Parses desktop-style Qty/Name text (e.g. "2 sacks", "sack", "1.5 kg") into numeric qty + preserved label. */
+function parseQtyNameInput(raw) {
+  const txt = String(raw == null ? '' : raw).trim().slice(0, 40);
+  const m = txt.match(/^(\d+(?:\.\d+)?|\.\d+)/);
+  const n = m ? parseFloat(m[1]) : NaN;
+  const qty = (Number.isFinite(n) && n > 0) ? Math.round(n * 1000) / 1000 : 1;
+  return { qty, qtyName: txt || '1' };
+}
+/** Updates the leading number in a descriptive Qty/Name string when stepping +/- while keeping any unit suffix. */
+function stepQtyNameText(rawName, nextNum) {
+  const q = Math.max(0.001, Math.round((Number(nextNum) || 1) * 1000) / 1000);
+  const txt = String(rawName == null ? '' : rawName).trim();
+  if (!txt || /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(txt)) return String(q);
+  if (/^(?:\d+(?:\.\d+)?|\.\d+)/.test(txt)) return txt.replace(/^(?:\d+(?:\.\d+)?|\.\d+)/, String(q));
+  return q + ' ' + txt;
+}
+/** Resolves the display label for a sale line's Qty/Name column (prefers descriptive name/qtyName when distinct from description). */
+function itemQtyDisplay(it) {
+  if (!it) return '1';
+  const qn = (it.qtyName != null && String(it.qtyName).trim() !== '') ? String(it.qtyName).trim() : '';
+  if (qn) return qn;
+  const desc = String(it.description || '').trim();
+  const nm = String(it.name || '').trim();
+  if (desc && nm && nm !== desc) return nm;
+  const q = Number(it.qty);
+  return String((it.qty != null && it.qty !== '' && Number.isFinite(q)) ? q : 1);
+}
+/** Resolves the numeric multiplier from a saved sale item line. */
+function itemQtyNum(it) {
+  if (!it) return 1;
+  const q = parseFloat(it.qty);
+  if (Number.isFinite(q) && q !== 0) return q;
+  const m = String(it.qtyName || it.name || '').trim().match(/^-?(?:\d+(?:\.\d+)?|\.\d+)/);
+  if (m) { const k = parseFloat(m[0]); if (Number.isFinite(k) && k !== 0) return k; }
+  return 1;
+}
+/** Default Qty/Name string for an inventory item (includes non-pcs unit, e.g. "1 sack"). */
+function defaultQtyNameFor(item) {
+  const u = item && item.unit ? String(item.unit).trim() : '';
+  return (u && u.toLowerCase() !== 'pcs') ? ('1 ' + u) : '1';
 }
 // Share chain used by receipts and reports: native sheet → Web Share API
 // → clipboard, whichever this phone supports.
@@ -1824,7 +1866,7 @@ function popEl(el) {
   el.classList.remove('badge-pop'); void el.offsetWidth; el.classList.add('badge-pop');
 }
 function updateCartUI() {
-  const c = cart.reduce((s, i) => s + i.qty, 0);
+  const c = Math.round(cart.reduce((s, i) => s + i.qty, 0) * 1000) / 1000;
   const btn = document.getElementById('cart-count');
   if (btn) { if (btn.textContent !== String(c)) { btn.textContent = c; popEl(btn); } }
   const badge = document.getElementById('cart-badge');
@@ -1865,7 +1907,7 @@ function updateNavMeta(view) {
   const st = document.getElementById('sheet-sub');
   if (st) {
     if (view === 'sale') {
-      const n = cart.reduce((s, i) => s + i.qty, 0);
+      const n = Math.round(cart.reduce((s, i) => s + i.qty, 0) * 1000) / 1000;
       st.textContent = n ? T('nav.cart_count', { n }) : T(meta.sub);
     } else st.textContent = T(meta.sub);
   }
@@ -2133,7 +2175,7 @@ const LANG_STRINGS = {
     'sale.fail_generic': 'Sale failed: {msg}',
     'manual.title': 'Add Manual Item', 'manual.name': 'Item name',
     'manual.name_ph': 'e.g. Candies', 'manual.price': 'Price (₱)',
-    'manual.qty': 'Qty', 'manual.add': 'Add to Cart', 'manual.done': 'Done', 'manual.added_count': 'Added', 'manual.date': 'Date (interest counts from here)', 'manual.multi_hint': 'This stays open so you can add many items, then tap Done.',
+    'manual.qty': 'Qty / Name', 'manual.qty_ph': 'e.g. 2 sacks, 1 bag', 'manual.add': 'Add to Cart', 'manual.done': 'Done', 'manual.added_count': 'Added', 'manual.date': 'Date (interest counts from here)', 'manual.multi_hint': 'This stays open so you can add many items, then tap Done.',
     'manual.name_req': 'Enter an item name',
     'manual.price_req': 'Enter a valid price',
     'cli.total_clients': 'Total clients', 'cli.total_debts': 'Total debts',
@@ -2543,7 +2585,7 @@ const LANG_STRINGS = {
     'sale.fail_generic': 'Nabigo ang benta: {msg}',
     'manual.title': 'Magdagdag ng Manual na Item', 'manual.name': 'Pangalan ng item',
     'manual.name_ph': 'hal. Candy', 'manual.price': 'Presyo (₱)',
-    'manual.qty': 'Dami', 'manual.add': 'Idagdag sa Cart', 'manual.done': 'Tapos na', 'manual.added_count': 'Nadagdag', 'manual.date': 'Petsa (dito magsisimula ang interes)', 'manual.multi_hint': 'Hindi ito nagsasara para makapagdagdag ka ng marami, pagkatapos ay pindutin ang Tapos na.',
+    'manual.qty': 'Dami / Yunit', 'manual.qty_ph': 'hal. 2 sako, 1 bag', 'manual.add': 'Idagdag sa Cart', 'manual.done': 'Tapos na', 'manual.added_count': 'Nadagdag', 'manual.date': 'Petsa (dito magsisimula ang interes)', 'manual.multi_hint': 'Hindi ito nagsasara para makapagdagdag ka ng marami, pagkatapos ay pindutin ang Tapos na.',
     'manual.name_req': 'Maglagay ng pangalan ng item',
     'manual.price_req': 'Maglagay ng wastong presyo',
     'cli.total_clients': 'Kabuuang kliyente', 'cli.total_debts': 'Kabuuang utang',
@@ -3664,7 +3706,7 @@ async function openClientDetail(id) {
           </div>
           ${(t.items || []).length ? `<div class="mt-1 mb-0.5 pl-2 border-l border-white/10 space-y-0.5">${(t.items || []).map(i => `
             <div class="flex justify-between gap-2 text-[11px] text-gray-500">
-              <span class="truncate">${esc(i.description || i.name || '')}${i.variantName ? ` (${esc(i.variantName)})` : ''} <span class="text-gray-600">x${i.qty || 1}</span>${(i.intRate || 0) > 0 ? ` <span class="text-amber-500">+${i.intRate}%</span>` : ''}</span>
+              <span class="truncate">${esc(i.description || i.name || '')}${i.variantName ? ` (${esc(i.variantName)})` : ''} <span class="text-gray-600">${(() => { const ql = itemQtyDisplay(i); return esc(/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? ('x' + (i.qty || ql)) : ql); })()}</span>${(i.intRate || 0) > 0 ? ` <span class="text-amber-500">+${i.intRate}%</span>` : ''}</span>
               <span class="num shrink-0">${peso(i.amount || ((i.qty || 1) * (i.unitCost || 0)))}</span>
             </div>`).join('')}</div>` : ''}
         </div>`).join('') || `<p class="text-[11px] text-gray-500">${T('cli.no_history')}</p>`}
@@ -3972,7 +4014,8 @@ function clientStatementRows(h) {
     const status = t.status ? String(t.status) : '';
     if (items.length) {
       items.forEach(i => {
-        const qty = Number(i.qty) || parseFloat(i.name) || 1;
+        const qty = itemQtyNum(i);
+        const qtyName = itemQtyDisplay(i);
         const unit = Number(i.unitCost ?? i.price) || 0;
         const rate = Number(i.intRate) || 0;
         const rawDate = String(i.date || t.date || t.createdAt || '').slice(0, 10);
@@ -3980,7 +4023,7 @@ function clientStatementRows(h) {
         const desc = i.description || (isNaN(parseFloat(i.name)) ? i.name : '') || 'Item';
         rows.push({
           kind: 'sale', date: rawDate, at: String(t.createdAt || ''),
-          desc, variant: i.variantName || '', qty, unit, rate, amt, ref, status
+          desc, variant: i.variantName || '', qty, qtyName, unit, rate, amt, ref, status
         });
       });
     } else {
@@ -4024,7 +4067,7 @@ function clientStatementBondBody(h, opts) {
     return `<tr>
       <td class="bond-date">${esc(bondShortDate(r.date))}</td>
       <td>${desc}</td>
-      <td class="num">${r.qty === '' ? '' : r.qty}</td>
+      <td class="bond-qty">${r.qty === '' ? '' : esc(r.qtyName || r.qty)}</td>
       <td class="num">${r.unit === '' ? '' : money(r.unit)}</td>
       <td class="num">${r.rate === '' ? '' : r.rate + '%'}</td>
       <td class="num">${r.amt < 0 ? '-' + money(Math.abs(r.amt)) : money(r.amt)}</td>
@@ -4286,6 +4329,7 @@ function openQuick(id, idx) {
   const existing = cart.find(c => c.invId === id);
   qSelVariant = (existing && existing.variantName) || (vs.length ? vs[0].name : null);
   qStepQty = existing ? existing.qty : 1;
+  qStepQtyName = (existing && existing.qtyName) || defaultQtyNameFor(item);
   const unit = quickUnitPrice(item, qSelVariant);
   document.getElementById('modal-root').innerHTML = `
     <div class="fixed inset-0 bg-black/70 z-[45] flex items-end sm:items-center justify-center fade-in" onclick="if(event.target===this)closeQuick()">
@@ -4323,6 +4367,10 @@ function openQuick(id, idx) {
             <div class="text-xl font-bold text-green-400 num" id="q-sub">${peso(unit * qStepQty)}</div>
           </div>
         </div>
+        <div class="mt-3">
+          <label class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block mb-1">${T('manual.qty')}</label>
+          <input id="q-qty-name" type="text" maxlength="40" value="${escAttr(qStepQtyName)}" placeholder="${escAttr(T('manual.qty_ph'))}" oninput="quickQtyNameInput(this.value, ${id})" class="inp" style="height:2.4rem;font-size:.85rem" />
+        </div>
         <div class="grid grid-cols-2 gap-2 mt-5">
           <button onclick="quickAdd(${id})" class="btn btn-primary btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>${T('quick.add')}</button>
           <button onclick="quickSell(${id})" class="btn btn-success btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>${T('quick.sell_now')}</button>
@@ -4342,46 +4390,70 @@ function pickQuickVariant(id, name) {
     btn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold ' + (active ? 'bg-blue-600 text-white' : 'bg-white/5 border border-white/10 text-gray-300');
   });
 }
-function quickStep(delta, id) {
+function quickQtyNameInput(val, id) {
   const item = itemById(id);
-  if (!item) return;
-  const max = item.stock || 0;
-  qStepQty = Math.max(1, Math.min((qStepQty || 1) + delta, Math.max(1, max)));
+  const max = Math.max(1, (item && item.stock) || 0);
+  const pq = parseQtyNameInput(val);
+  qStepQty = Math.min(pq.qty, max);
+  qStepQtyName = String(val == null ? '' : val).slice(0, 40);
   const unit = quickUnitPrice(item, qSelVariant);
   const q = document.getElementById('q-qty'); if (q) q.textContent = qStepQty;
   const s = document.getElementById('q-sub'); if (s) s.textContent = peso(unit * qStepQty);
 }
-function closeQuick() { document.getElementById('modal-root').innerHTML = ''; qStepQty = 1; qSelVariant = null; }
+function quickStep(delta, id) {
+  const item = itemById(id);
+  if (!item) return;
+  const max = item.stock || 0;
+  qStepQty = Math.max(1, Math.min(Math.round(((qStepQty || 1) + delta) * 1000) / 1000, Math.max(1, max)));
+  qStepQtyName = stepQtyNameText(qStepQtyName, qStepQty);
+  const unit = quickUnitPrice(item, qSelVariant);
+  const q = document.getElementById('q-qty'); if (q) q.textContent = qStepQty;
+  const qn = document.getElementById('q-qty-name'); if (qn) qn.value = qStepQtyName;
+  const s = document.getElementById('q-sub'); if (s) s.textContent = peso(unit * qStepQty);
+}
+function closeQuick() { document.getElementById('modal-root').innerHTML = ''; qStepQty = 1; qStepQtyName = '1'; qSelVariant = null; }
 function quickAdd(id) {
   const item = itemById(id);
   if (!item) return;
   if ((item.stock || 0) <= 0) { feelErr(); toast(T('sale.oos_item', { name: item.name }), 'err'); return; }
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
+  const qEl = document.getElementById('q-qty-name');
+  const rawName = (qEl && qEl.value && String(qEl.value).trim()) ? qEl.value : (qStepQtyName || defaultQtyNameFor(item));
+  const pq = parseQtyNameInput(rawName);
   const remaining = cartStockCap(item.id) - cartQtyOf(item.id);
-  const qty = Math.max(1, Math.min(qStepQty || 1, remaining));
+  const qty = Math.max(0.001, Math.min(qStepQty || pq.qty || 1, remaining));
+  const qName = pq.qtyName || defaultQtyNameFor(item);
   const vs = Array.isArray(item.variants) ? item.variants : [];
   const vn = qSelVariant || (vs.length ? vs[0].name : null);
   const unit = quickUnitPrice(item, vn);
   const existing = cart.find(c => c.invId === id && (c.variantName || null) === (vn || null));
-  if (existing) existing.qty += qty;
-  else cartAdd({ invId: id, name: item.name, qty, price: unit, variantName: vn });
+  if (existing) {
+    existing.qty = Math.round((existing.qty + qty) * 1000) / 1000;
+    existing.qtyName = stepQtyNameText(existing.qtyName || qName, existing.qty);
+  } else {
+    cartAdd({ invId: id, name: item.name, qty, qtyName: qName, price: unit, variantName: vn });
+  }
   closeQuick();
   updateCartUI();
-  toast(T('quick.added_cart', { name: item.name + (vn ? ' (' + vn + ')' : ''), qty: existing ? existing.qty : qty }), 'ok');
+  toast(T('quick.added_cart', { name: item.name + (vn ? ' (' + vn + ')' : ''), qty: existing ? existing.qty : qName }), 'ok');
 }
 async function quickSell(id) {
   const item = itemById(id);
   if (!item) return;
   const stock = item.stock || 0;
   if (stock <= 0) return toast(T('home.out'), 'err');
-  const qty = Math.max(1, Math.min(qStepQty || 1, stock));
+  const qEl = document.getElementById('q-qty-name');
+  const rawName = (qEl && qEl.value && String(qEl.value).trim()) ? qEl.value : (qStepQtyName || defaultQtyNameFor(item));
+  const pq = parseQtyNameInput(rawName);
+  const qty = Math.max(0.001, Math.min(qStepQty || pq.qty || 1, stock));
+  const qName = pq.qtyName || defaultQtyNameFor(item);
   if (!takeSubmitLock('quick')) return;
   try {
     const vs = (item.variants || []);
     const vn = qSelVariant || (vs.length ? vs[0].name : null);
     const unit = quickUnitPrice(item, vn);
     const r = await apiPost('/api/sales', {
-      clientId: null, items: [{ name: String(qty), description: item.name, qty,
+      clientId: null, items: [{ name: qName, qtyName: qName, description: item.name, qty,
         unitCost: unit, intRate: 0, invId: id,
         variantName: vn }],
       paymentMethod: 'Cash', discount: 0
@@ -4533,15 +4605,16 @@ function renderSale(presetId) {
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <button onclick="cartStep(${idx},-1)" class="w-8 h-8 rounded-lg font-bold text-gray-200" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">−</button>
-              <span class="w-7 text-center text-sm font-bold text-gray-100 num">${i.qty}</span>
+              <span id="mc-qty-${idx}" class="w-7 text-center text-sm font-bold text-gray-100 num">${i.qty}</span>
               <button onclick="cartStep(${idx},1)" class="w-8 h-8 rounded-lg font-bold text-gray-200" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">+</button>
             </div>
             <div class="text-[13px] font-bold w-[3.6rem] text-right text-gray-100 num shrink-0" id="mc-amt-${idx}">${peso(i.qty * i.price + lineIntCalc(i.qty * i.price, rate, i.date))}</div>
             <button onclick="cartRemove(${idx})" class="text-red-400 hover:text-red-300 p-1.5 shrink-0" title="Remove"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
           </div>
-          <div class="flex gap-1.5 mt-1.5 pl-[3.25rem]">
+          <div class="flex flex-wrap gap-1.5 mt-1.5 pl-[3.25rem]">
+            <input id="sale-qty-${idx}" type="text" maxlength="40" value="${escAttr(i.qtyName || String(i.qty || 1))}" placeholder="${escAttr(T('manual.qty_ph'))}" oninput="cartLineQtyName(${idx},this.value)" onchange="cartLineQtyCommit(${idx},this.value)" class="w-[6.5rem] text-[11px] px-2 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="${escAttr(T('manual.qty'))}" />
             <input id="sale-date-${idx}" ${dateTypedAttrs()} value="${escAttr(i.date || phoneToday())}" onchange="cartLineDate(${idx},this.value)" class="w-[6.8rem] text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="Item date — interest counts from here" />${datePickBtn('sale-date-' + idx)}
-            ${variants.length ? `<select onchange="cartLineVariant(${idx},this.value)" class="flex-1 min-w-0 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none">${variants.map(v => '<option value="' + escAttr(v.name) + '"' + ((i.variantName || variants[0].name) === v.name ? ' selected' : '') + '>' + esc(v.name) + (Number(v.price) > 0 ? ' (' + peso(v.price) + ')' : '') + '</option>').join('')}</select>` : ''}
+            ${variants.length ? `<select onchange="cartLineVariant(${idx},this.value)" class="flex-1 min-w-[5rem] text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none">${variants.map(v => '<option value="' + escAttr(v.name) + '"' + ((i.variantName || variants[0].name) === v.name ? ' selected' : '') + '>' + esc(v.name) + (Number(v.price) > 0 ? ' (' + peso(v.price) + ')' : '') + '</option>').join('')}</select>` : ''}
             <select id="sale-rate-${idx}" onchange="cartLineRate(${idx},this.value)" class="w-20 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="Interest">${intRateOptions(rate)}</select>
           </div>
           <button onclick="insertItemAfter(${idx})" class="w-full mt-1 py-1 rounded-lg text-[11px] font-semibold ${cartInsertAfter === idx ? 'text-amber-300' : 'text-blue-300'}" style="background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35)">${cartInsertAfter === idx ? esc(T('sale.adding_here')) : '+ ' + esc(T('sale.add_here'))}</button>
@@ -4980,12 +5053,55 @@ function updateTender() {
 }
 function cartStep(idx, delta) {
   const c = cart[idx]; if (!c) return;
+  const prev = Number(c.qty) || 1;
   const cap = cartStockCap(c.invId);
   const orig = editingSaleInvoice ? Math.max(1, Number(c.origQty) || 1) : 1;
-  const max = cap === Infinity ? 9999 : Math.max(1, cap, orig);
-  c.qty = delta > 0 ? Math.max(c.qty, Math.min(c.qty + delta, max)) : Math.max(1, c.qty + delta);
+  const other = c.invId != null ? (cartQtyOf(c.invId) - prev) : 0;
+  const avail = cap === Infinity ? 9999 : Math.max(1, cap - other, orig);
+  const next = delta > 0 ? Math.max(prev, Math.min(Math.round((prev + delta) * 1000) / 1000, avail)) : Math.max(1, Math.round((prev + delta) * 1000) / 1000);
+  c.qty = next;
+  c.qtyName = stepQtyNameText(c.qtyName || defaultQtyNameFor(itemById(c.invId)), next);
   updateCartUI();
   renderSale();
+}
+function syncCartLineQtyDom(idx, c) {
+  const qEl = document.getElementById('mc-qty-' + idx);
+  if (qEl) qEl.textContent = String(c.qty);
+  const aEl = document.getElementById('mc-amt-' + idx);
+  if (aEl) aEl.textContent = peso(c.qty * c.price + lineIntCalc(c.qty * c.price, c.intRate || 0, c.date));
+  updateCartUI();
+  saleTotals();
+}
+function cartLineQtyName(idx, val) {
+  const c = cart[idx]; if (!c) return;
+  const pq = parseQtyNameInput(val);
+  const cap = cartStockCap(c.invId);
+  const other = c.invId != null ? (cartQtyOf(c.invId) - (Number(c.qty) || 0)) : 0;
+  const orig = editingSaleInvoice ? Math.max(1, Number(c.origQty) || 1) : 1;
+  const avail = cap === Infinity ? Infinity : Math.max(1, cap - other, editingSaleInvoice ? orig : 1);
+  c.qty = (avail === Infinity) ? pq.qty : Math.min(pq.qty, avail);
+  c.qtyName = String(val == null ? '' : val).slice(0, 40);
+  syncCartLineQtyDom(idx, c);
+}
+function cartLineQtyCommit(idx, val) {
+  const c = cart[idx]; if (!c) return;
+  const pq = parseQtyNameInput(val);
+  const cap = cartStockCap(c.invId);
+  const other = c.invId != null ? (cartQtyOf(c.invId) - (Number(c.qty) || 0)) : 0;
+  const avail = cap === Infinity ? Infinity : Math.max(0, cap - other);
+  let qty = pq.qty;
+  let qtyName = pq.qtyName;
+  if (avail !== Infinity && qty > avail) {
+    const it = itemById(c.invId);
+    if (it) cartStockToast(it);
+    qty = Math.max(1, avail);
+    qtyName = stepQtyNameText(qtyName, qty);
+  }
+  c.qty = qty;
+  c.qtyName = qtyName;
+  const inp = document.getElementById('sale-qty-' + idx);
+  if (inp && inp.value !== qtyName) inp.value = qtyName;
+  syncCartLineQtyDom(idx, c);
 }
 let cartRemoving = false;
 function cartRemove(idx) {
@@ -5063,7 +5179,7 @@ function manualItem() {
             </div>
             <div>
               <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${T('manual.qty')}</label>
-              <input id="m-qty" type="number" min="1" step="1" value="1" class="inp" />
+              <input id="m-qty" type="text" maxlength="40" value="1" placeholder="${escAttr(T('manual.qty_ph'))}" class="inp" />
             </div>
           </div>
           <button onclick="addManualItem()" class="btn btn-primary btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>${T('manual.add')}</button>
@@ -5080,12 +5196,13 @@ function addManualItem() {
   const dateEl = document.getElementById('m-date');
   const name = (nameEl && nameEl.value || '').trim();
   const price = parseFloat(priceEl && priceEl.value);
-  const qty = parseInt(qtyEl && qtyEl.value) || 1;
+  const pq = parseQtyNameInput(qtyEl && qtyEl.value);
   if (!name) { toast(T('manual.name_req'), 'err'); return; }
   if (isNaN(price) || price < 0) { toast(T('manual.price_req'), 'err'); return; }
-  cartAdd({ invId: null, name, qty: Math.max(1, qty), price, date: validDateStr(dateEl && dateEl.value) || phoneToday() });
+  cartAdd({ invId: null, name, qty: pq.qty, qtyName: pq.qtyName, price, date: validDateStr(dateEl && dateEl.value) || phoneToday() });
   if (nameEl) nameEl.value = '';
   if (priceEl) priceEl.value = '';
+  if (qtyEl) qtyEl.value = '1';
   try { if (nameEl) nameEl.focus(); } catch (e) {}
   const added = cart.filter(i => !i.invId).length;
   const cnt = document.getElementById('m-count');
@@ -5122,13 +5239,17 @@ async function editSaleFromDetail(invoiceNo) {
   cartInsertAfter = null;
   const cid = t.clientId != null ? String(t.clientId) : '';
   const c = cid ? (data.clients || []).find(x => String(x.id) === String(cid)) : null;
-  cart = (t.items || []).map(it => ({
-    invId: it.invId, name: it.description || it.name || 'Item',
-    qty: parseFloat(it.qty) || 1, price: it.unitCost || it.price || 0,
-    intRate: it.intRate || 0, date: it.date || t.date,
-    variantName: it.variantName || null,
-    origQty: parseFloat(it.qty) || 1
-  }));
+  cart = (t.items || []).map(it => {
+    const qtyName = itemQtyDisplay(it);
+    const q = Math.abs(itemQtyNum(it)) || parseQtyNameInput(qtyName).qty || 1;
+    return {
+      invId: it.invId, name: it.description || it.name || 'Item',
+      qty: q, qtyName, price: it.unitCost || it.price || 0,
+      intRate: it.intRate || 0, date: it.date || t.date,
+      variantName: it.variantName || null,
+      origQty: q
+    };
+  });
   tendered = 0;
   saleClientPreset = cid || null;
   saleCartClient = cid;
@@ -5159,9 +5280,10 @@ async function submitSale() {
   const items = cart.map(i => {
     const it = itemById(i.invId);
     const vs = (it && it.variants) || [];
+    const qName = (i.qtyName && String(i.qtyName).trim()) || String(i.qty || 1);
     return {
       date: i.date || phoneToday(),
-      name: String(i.qty), description: i.name, qty: i.qty, unitCost: i.price,
+      name: qName, qtyName: qName, description: i.name, qty: i.qty, unitCost: i.price,
       intRate: i.intRate || 0, invId: i.invId,
       variantName: i.variantName || (vs.length ? vs[0].name : null)
     };
@@ -5234,7 +5356,10 @@ function previewSaleDraft() {
     invoiceNo: 'PREVIEW',
     clientName: sum.client ? sum.client.name : 'Walk-in',
     createdAt: phoneToday(), date: phoneToday(),
-    items: cart.map(i => ({ description: i.name, qty: i.qty || 1, unitCost: i.price || 0, intRate: i.intRate || 0, date: i.date, variantName: i.variantName || null })),
+    items: cart.map(i => {
+      const qName = (i.qtyName && String(i.qtyName).trim()) || String(i.qty || 1);
+      return { description: i.name, name: qName, qtyName: qName, qty: i.qty || 1, unitCost: i.price || 0, intRate: i.intRate || 0, date: i.date, variantName: i.variantName || null };
+    }),
     subtotal: sum.sub, totalInterest: sum.interest, discount: sum.totalDisc, scDiscount: sum.sc,
     vatExclusive: sum.vatExclusive, vatAmount: sum.vatAmount, vatRate: sum.vatFrac,
     amountPaid: sum.paidNow, balanceAdded: sum.addedToBalance > 0,
@@ -5292,6 +5417,15 @@ function counterSearch(q) {
     </button>`).join('')
     : `<p class="text-[11px] text-gray-500 text-center py-2">${T('sale.no_match')}</p>`;
 }
+function addInvLineToCart(item, vn, price) {
+  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
+  if (line) {
+    line.qty = Math.round((line.qty + 1) * 1000) / 1000;
+    line.qtyName = stepQtyNameText(line.qtyName || defaultQtyNameFor(item), line.qty);
+  } else {
+    cartAdd({ invId: item.id, name: item.name, qty: 1, qtyName: defaultQtyNameFor(item), price, variantName: vn });
+  }
+}
 function counterAdd(id, variantName) {
   const item = (data.inventory || []).find(i => i.id === id);
   if (!item) return;
@@ -5299,10 +5433,7 @@ function counterAdd(id, variantName) {
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
   const vs = Array.isArray(item.variants) ? item.variants : [];
   const vn = variantName || (vs.length ? vs[0].name : null);
-  const price = variantPriceOf(item, vn);
-  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
-  if (line) line.qty++;
-  else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
+  addInvLineToCart(item, vn, variantPriceOf(item, vn));
   updateCartUI();
   feelAdd();
   const inp = document.getElementById('counter-search');
@@ -5322,12 +5453,9 @@ function quickAddItem(qi) {
     if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
     const vs = Array.isArray(item.variants) ? item.variants : [];
     const vn = vs.length ? vs[0].name : null;
-    const price = variantPriceOf(item, vn);
-    const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
-    if (line) line.qty++;
-    else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
+    addInvLineToCart(item, vn, variantPriceOf(item, vn));
   } else {
-    cartAdd({ invId: null, name: q.name, qty: 1, price: q.price || 0 });
+    cartAdd({ invId: null, name: q.name, qty: 1, qtyName: '1', price: q.price || 0 });
   }
   updateCartUI();
   feelAdd();
@@ -5481,10 +5609,7 @@ function scanToCart(code) {
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
   const vs = Array.isArray(item.variants) ? item.variants : [];
   const vn = matchedVar ? matchedVar.name : (vs.length ? vs[0].name : null);
-  const price = variantPriceOf(item, vn);
-  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
-  if (line) line.qty++;
-  else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
+  addInvLineToCart(item, vn, variantPriceOf(item, vn));
   updateCartUI();
   feelAdd();
   toast(T('sale.added', { name: item.name + (vn ? ' (' + vn + ')' : '') }), 'ok');
@@ -6373,12 +6498,15 @@ async function openTxnDetail(id) {
     ${canReturn && (t.items || []).length ? `<p class="text-[11px] text-gray-500 mb-2">${T('ret.pick_hint')}</p>` : ''}
     <div class="space-y-1.5 mb-3">
       ${(t.items || []).map((it, idx) => {
-        const qty = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1; const payoff = (parseFloat(it.amount) || 0) > 0 ? parseFloat(it.amount) : qty * (it.unitCost || it.price || 0);
+        const qty = itemQtyNum(it);
+        const ql = itemQtyDisplay(it);
+        const qShow = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? ('x' + qty) : ql;
+        const payoff = (parseFloat(it.amount) || 0) > 0 ? parseFloat(it.amount) : qty * (it.unitCost || it.price || 0);
         const clientBal = t.clientId ? ((((data.clients || []).find(x => String(x.id) === String(t.clientId))) || {}).balance || 0) : 0;
         const canSettle = t.clientId && (t.status === 'pending') && t.paymentMethod !== 'Cash' && !it.settled && clientBal > 0;
         return `<div class="py-1">
         <div class="flex justify-between text-sm gap-2 ${canReturn ? 'rounded-xl px-2 -mx-2 py-1' : ''}" ${canReturn ? `id="ret-line-${idx}" onclick="toggleReturnLine(${idx})" style="cursor:pointer"` : ''}>
-          <span class="text-gray-200 truncate">${esc(it.description || it.name || 'Item')} <span class="text-gray-500">x${qty}</span></span>
+          <span class="text-gray-200 truncate">${esc(it.description || it.name || 'Item')} <span class="text-gray-500">${esc(qShow)}</span></span>
           <span class="num shrink-0">${peso(qty * (it.unitCost || it.price || 0))}</span>
         </div>
         ${it.settled ? `<div class="text-[11px] text-green-400 font-semibold mt-0.5">${esc(T('txn.settled_chip', { amt: peso(it.settled.amount), date: it.settled.date || '' }))}</div>`
@@ -6544,13 +6672,15 @@ function receiptLines(t) {
   if (t.clientName && t.clientName !== 'Walk-in') L.push(clip('Client: ' + t.clientName));
   L.push('-'.repeat(W));
   (t.items || []).forEach(it => {
-    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
+    const q = itemQtyNum(it);
+    const ql = itemQtyDisplay(it);
+    const qLabel = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? String(q) : ql;
     const p = it.unitCost || it.price || 0;
     const amt = Number(it.amount) || (q * p);
     const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
     L.push(label.slice(0, W));
     const intTxt = Number(it.intRate) > 0 ? ' +' + it.intRate + '%' : '';
-    L.push(row2('  ' + q + ' x ' + pesoPlain(p) + intTxt, pesoPlain(amt)));
+    L.push(row2('  ' + qLabel + ' x ' + pesoPlain(p) + intTxt, pesoPlain(amt)));
   });
   L.push('-'.repeat(W));
   L.push(row2('Subtotal:', pesoPlain(t.subtotal)));
@@ -6592,12 +6722,14 @@ function buildReceiptText(t, shop) {
   if (t.clientName && t.clientName !== 'Walk-in') L.push('Client: ' + t.clientName);
   L.push('--------------------------------');
   (t.items || []).forEach(it => {
-    const q = parseFloat((it.qty != null && it.qty !== '') ? it.qty : it.name) || 1;
+    const q = itemQtyNum(it);
+    const ql = itemQtyDisplay(it);
+    const qLabel = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(ql) ? String(q) : ql;
     const p = it.unitCost || it.price || 0;
     const amt = Number(it.amount) || (q * p);
     const label = String(it.description || it.name || 'Item') + (it.variantName ? ' (' + it.variantName + ')' : '');
     const intTxt = Number(it.intRate) > 0 ? ' (+' + it.intRate + '%)' : '';
-    L.push(`${label}  ${q} x ${peso(p)}${intTxt} = ${peso(amt)}`);
+    L.push(`${label}  ${qLabel} x ${peso(p)}${intTxt} = ${peso(amt)}`);
   });
   L.push('--------------------------------');
   if (t.subtotal != null) L.push('Subtotal: ' + peso(t.subtotal));
@@ -6662,8 +6794,8 @@ function bondReceiptCss(opts) {
 .bond-receipt .bond-meta b{font-weight:700;color:#000}
 .bond-receipt table.bond-table{width:100%;border-collapse:collapse;margin:.35rem 0 0;${tblOuter};table-layout:fixed}
 .bond-receipt table.bond-table col.c-date{width:16%}
-.bond-receipt table.bond-table col.c-desc{width:34%}
-.bond-receipt table.bond-table col.c-qty{width:11%}
+.bond-receipt table.bond-table col.c-desc{width:31%}
+.bond-receipt table.bond-table col.c-qty{width:14%}
 .bond-receipt table.bond-table col.c-unit{width:14%}
 .bond-receipt table.bond-table col.c-int{width:10%}
 .bond-receipt table.bond-table col.c-amt{width:15%}
@@ -6672,6 +6804,7 @@ function bondReceiptCss(opts) {
 .bond-receipt table.bond-table tbody tr:nth-child(odd){background:#ffffff}
 .bond-receipt table.bond-table tbody tr:nth-child(even){background:${evenBg}}
 .bond-receipt table.bond-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bond-receipt table.bond-table .bond-qty{text-align:right;word-break:break-word;font-variant-numeric:tabular-nums}
 .bond-receipt table.bond-table .bond-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.84rem}
 .bond-receipt .bond-totals{width:100%;border-collapse:collapse;margin-top:.5rem;${totOuter}}
 .bond-receipt .bond-totals td{padding:.34rem .48rem;${totTdBorder};color:#000;font-size:.9rem;text-align:left}
@@ -6690,14 +6823,15 @@ function bondReceiptHtml(t, opts) {
   const s = (typeof data !== 'undefined' && data.settings) || {};
   const money = (n) => peso(n);
   const rows = (t.items || []).map(i => {
-    // Desktop sale lines store the quantity in `name`; phone lines use `qty`.
-    const qty = Number(i.qty) || parseFloat(i.name) || 1;
+    // Desktop sale lines store the quantity/label in `name`; phone lines carry `qty` + `qtyName`.
+    const qty = itemQtyNum(i);
+    const qtyLabel = itemQtyDisplay(i);
     const unit = Number(i.unitCost ?? i.price) || 0;
     const rate = Number(i.intRate) || 0;
     const rawDate = String(i.date || t.date || t.createdAt || '').slice(0, 10);
     const amt = Number(i.amount) || qty * unit + lineIntCalc(qty * unit, rate, rawDate);
     const desc = i.description || (isNaN(parseFloat(i.name)) ? i.name : '') || 'Item';
-    return `<tr><td class="bond-date">${esc(bondShortDate(rawDate))}</td><td>${esc(desc)}${i.variantName ? ' - ' + esc(i.variantName) : ''}</td><td class="num">${qty}</td><td class="num">${money(unit)}</td><td class="num">${rate}%</td><td class="num">${money(amt)}</td></tr>`;
+    return `<tr><td class="bond-date">${esc(bondShortDate(rawDate))}</td><td>${esc(desc)}${i.variantName ? ' - ' + esc(i.variantName) : ''}</td><td class="bond-qty">${esc(qtyLabel)}</td><td class="num">${money(unit)}</td><td class="num">${rate}%</td><td class="num">${money(amt)}</td></tr>`;
   }).join('');
   const sc = Number(t.scDiscount) || 0;
   const extraDisc = Math.max(0, (Number(t.discount) || 0) - sc);

@@ -33,6 +33,32 @@
     ]
   },
   {
+    "id": "mobile-4.8.67",
+    "app": "mobile",
+    "version": "4.8.67",
+    "date": "2026-12-17",
+    "title": {
+      "en": "Descriptive Qty / Name Entry",
+      "fil": "Deskriptibong Qty / Name sa Item"
+    },
+    "changes": [
+      {
+        "type": "new",
+        "text": {
+          "en": "You can now type descriptive quantities like \"2 sacks\", \"1 bag\", or \"1.5 kg\" in Manual Item, Quick Sale, and Cart rows — shown across receipts and client statements.",
+          "fil": "Maaari ka nang mag-type ng deskriptibong dami tulad ng \"2 sacks\", \"1 bag\", o \"1.5 kg\" sa Manual Item, Quick Sale, at Cart — makikita sa resibo at client statement."
+        }
+      },
+      {
+        "type": "improved",
+        "text": {
+          "en": "Stepping +/- preserves your unit text (e.g. \"2 sacks\" to \"3 sacks\"), and sales/returns support exact decimal quantities.",
+          "fil": "Napapanatili ng +/- ang yunit na teksto (hal. \"2 sacks\" papuntang \"3 sacks\"), at sinusuportahan na ng sales/returns ang decimal na dami."
+        }
+      }
+    ]
+  },
+  {
     "id": "mobile-4.8.66",
     "app": "mobile",
     "version": "4.8.66",

@@ -1086,7 +1086,7 @@ export function receiptContentHtml(t, size) {
     // (recomputing interest from today's date would drift the numbers over time).
     const amt = Number(item.amount) > 0 ? Number(item.amount) : sub;
     const intr = Math.max(0, round2(amt - sub));
-    return `<tr><td style="text-align:left">${escapeHtml(item.description||item.name||'Item')}</td><td style="text-align:center">${qt}</td><td style="text-align:right">${peso(item.unitCost||item.price||0)}</td>${rate>0?`<td style="text-align:right">${peso(intr)}</td>`:''}<td style="text-align:right;font-weight:600">${peso(amt)}</td></tr>`;
+    return `<tr><td style="text-align:left">${escapeHtml(item.description||item.name||'Item')}</td><td style="text-align:center">${escapeHtml(qt)}</td><td style="text-align:right">${peso(item.unitCost||item.price||0)}</td>${rate>0?`<td style="text-align:right">${peso(intr)}</td>`:''}<td style="text-align:right;font-weight:600">${peso(amt)}</td></tr>`;
   }).join('');
 
   const hasInt = t.totalInterest > 0;

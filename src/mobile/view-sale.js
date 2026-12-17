@@ -136,15 +136,16 @@ function renderSale(presetId) {
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <button onclick="cartStep(${idx},-1)" class="w-8 h-8 rounded-lg font-bold text-gray-200" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">−</button>
-              <span class="w-7 text-center text-sm font-bold text-gray-100 num">${i.qty}</span>
+              <span id="mc-qty-${idx}" class="w-7 text-center text-sm font-bold text-gray-100 num">${i.qty}</span>
               <button onclick="cartStep(${idx},1)" class="w-8 h-8 rounded-lg font-bold text-gray-200" style="background:rgba(30,41,59,.6);border:1px solid rgba(255,255,255,.09)">+</button>
             </div>
             <div class="text-[13px] font-bold w-[3.6rem] text-right text-gray-100 num shrink-0" id="mc-amt-${idx}">${peso(i.qty * i.price + lineIntCalc(i.qty * i.price, rate, i.date))}</div>
             <button onclick="cartRemove(${idx})" class="text-red-400 hover:text-red-300 p-1.5 shrink-0" title="Remove"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
           </div>
-          <div class="flex gap-1.5 mt-1.5 pl-[3.25rem]">
+          <div class="flex flex-wrap gap-1.5 mt-1.5 pl-[3.25rem]">
+            <input id="sale-qty-${idx}" type="text" maxlength="40" value="${escAttr(i.qtyName || String(i.qty || 1))}" placeholder="${escAttr(T('manual.qty_ph'))}" oninput="cartLineQtyName(${idx},this.value)" onchange="cartLineQtyCommit(${idx},this.value)" class="w-[6.5rem] text-[11px] px-2 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="${escAttr(T('manual.qty'))}" />
             <input id="sale-date-${idx}" ${dateTypedAttrs()} value="${escAttr(i.date || phoneToday())}" onchange="cartLineDate(${idx},this.value)" class="w-[6.8rem] text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="Item date — interest counts from here" />${datePickBtn('sale-date-' + idx)}
-            ${variants.length ? `<select onchange="cartLineVariant(${idx},this.value)" class="flex-1 min-w-0 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none">${variants.map(v => '<option value="' + escAttr(v.name) + '"' + ((i.variantName || variants[0].name) === v.name ? ' selected' : '') + '>' + esc(v.name) + (Number(v.price) > 0 ? ' (' + peso(v.price) + ')' : '') + '</option>').join('')}</select>` : ''}
+            ${variants.length ? `<select onchange="cartLineVariant(${idx},this.value)" class="flex-1 min-w-[5rem] text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none">${variants.map(v => '<option value="' + escAttr(v.name) + '"' + ((i.variantName || variants[0].name) === v.name ? ' selected' : '') + '>' + esc(v.name) + (Number(v.price) > 0 ? ' (' + peso(v.price) + ')' : '') + '</option>').join('')}</select>` : ''}
             <select id="sale-rate-${idx}" onchange="cartLineRate(${idx},this.value)" class="w-20 text-[11px] px-1.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-200 outline-none shrink-0" title="Interest">${intRateOptions(rate)}</select>
           </div>
           <button onclick="insertItemAfter(${idx})" class="w-full mt-1 py-1 rounded-lg text-[11px] font-semibold ${cartInsertAfter === idx ? 'text-amber-300' : 'text-blue-300'}" style="background:rgba(59,130,246,.1);border:1px dashed rgba(59,130,246,.35)">${cartInsertAfter === idx ? esc(T('sale.adding_here')) : '+ ' + esc(T('sale.add_here'))}</button>
@@ -583,12 +584,55 @@ function updateTender() {
 }
 function cartStep(idx, delta) {
   const c = cart[idx]; if (!c) return;
+  const prev = Number(c.qty) || 1;
   const cap = cartStockCap(c.invId);
   const orig = editingSaleInvoice ? Math.max(1, Number(c.origQty) || 1) : 1;
-  const max = cap === Infinity ? 9999 : Math.max(1, cap, orig);
-  c.qty = delta > 0 ? Math.max(c.qty, Math.min(c.qty + delta, max)) : Math.max(1, c.qty + delta);
+  const other = c.invId != null ? (cartQtyOf(c.invId) - prev) : 0;
+  const avail = cap === Infinity ? 9999 : Math.max(1, cap - other, orig);
+  const next = delta > 0 ? Math.max(prev, Math.min(Math.round((prev + delta) * 1000) / 1000, avail)) : Math.max(1, Math.round((prev + delta) * 1000) / 1000);
+  c.qty = next;
+  c.qtyName = stepQtyNameText(c.qtyName || defaultQtyNameFor(itemById(c.invId)), next);
   updateCartUI();
   renderSale();
+}
+function syncCartLineQtyDom(idx, c) {
+  const qEl = document.getElementById('mc-qty-' + idx);
+  if (qEl) qEl.textContent = String(c.qty);
+  const aEl = document.getElementById('mc-amt-' + idx);
+  if (aEl) aEl.textContent = peso(c.qty * c.price + lineIntCalc(c.qty * c.price, c.intRate || 0, c.date));
+  updateCartUI();
+  saleTotals();
+}
+function cartLineQtyName(idx, val) {
+  const c = cart[idx]; if (!c) return;
+  const pq = parseQtyNameInput(val);
+  const cap = cartStockCap(c.invId);
+  const other = c.invId != null ? (cartQtyOf(c.invId) - (Number(c.qty) || 0)) : 0;
+  const orig = editingSaleInvoice ? Math.max(1, Number(c.origQty) || 1) : 1;
+  const avail = cap === Infinity ? Infinity : Math.max(1, cap - other, editingSaleInvoice ? orig : 1);
+  c.qty = (avail === Infinity) ? pq.qty : Math.min(pq.qty, avail);
+  c.qtyName = String(val == null ? '' : val).slice(0, 40);
+  syncCartLineQtyDom(idx, c);
+}
+function cartLineQtyCommit(idx, val) {
+  const c = cart[idx]; if (!c) return;
+  const pq = parseQtyNameInput(val);
+  const cap = cartStockCap(c.invId);
+  const other = c.invId != null ? (cartQtyOf(c.invId) - (Number(c.qty) || 0)) : 0;
+  const avail = cap === Infinity ? Infinity : Math.max(0, cap - other);
+  let qty = pq.qty;
+  let qtyName = pq.qtyName;
+  if (avail !== Infinity && qty > avail) {
+    const it = itemById(c.invId);
+    if (it) cartStockToast(it);
+    qty = Math.max(1, avail);
+    qtyName = stepQtyNameText(qtyName, qty);
+  }
+  c.qty = qty;
+  c.qtyName = qtyName;
+  const inp = document.getElementById('sale-qty-' + idx);
+  if (inp && inp.value !== qtyName) inp.value = qtyName;
+  syncCartLineQtyDom(idx, c);
 }
 let cartRemoving = false;
 function cartRemove(idx) {
@@ -666,7 +710,7 @@ function manualItem() {
             </div>
             <div>
               <label class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 block mb-1.5">${T('manual.qty')}</label>
-              <input id="m-qty" type="number" min="1" step="1" value="1" class="inp" />
+              <input id="m-qty" type="text" maxlength="40" value="1" placeholder="${escAttr(T('manual.qty_ph'))}" class="inp" />
             </div>
           </div>
           <button onclick="addManualItem()" class="btn btn-primary btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>${T('manual.add')}</button>
@@ -683,12 +727,13 @@ function addManualItem() {
   const dateEl = document.getElementById('m-date');
   const name = (nameEl && nameEl.value || '').trim();
   const price = parseFloat(priceEl && priceEl.value);
-  const qty = parseInt(qtyEl && qtyEl.value) || 1;
+  const pq = parseQtyNameInput(qtyEl && qtyEl.value);
   if (!name) { toast(T('manual.name_req'), 'err'); return; }
   if (isNaN(price) || price < 0) { toast(T('manual.price_req'), 'err'); return; }
-  cartAdd({ invId: null, name, qty: Math.max(1, qty), price, date: validDateStr(dateEl && dateEl.value) || phoneToday() });
+  cartAdd({ invId: null, name, qty: pq.qty, qtyName: pq.qtyName, price, date: validDateStr(dateEl && dateEl.value) || phoneToday() });
   if (nameEl) nameEl.value = '';
   if (priceEl) priceEl.value = '';
+  if (qtyEl) qtyEl.value = '1';
   try { if (nameEl) nameEl.focus(); } catch (e) {}
   const added = cart.filter(i => !i.invId).length;
   const cnt = document.getElementById('m-count');
@@ -725,13 +770,17 @@ async function editSaleFromDetail(invoiceNo) {
   cartInsertAfter = null;
   const cid = t.clientId != null ? String(t.clientId) : '';
   const c = cid ? (data.clients || []).find(x => String(x.id) === String(cid)) : null;
-  cart = (t.items || []).map(it => ({
-    invId: it.invId, name: it.description || it.name || 'Item',
-    qty: parseFloat(it.qty) || 1, price: it.unitCost || it.price || 0,
-    intRate: it.intRate || 0, date: it.date || t.date,
-    variantName: it.variantName || null,
-    origQty: parseFloat(it.qty) || 1
-  }));
+  cart = (t.items || []).map(it => {
+    const qtyName = itemQtyDisplay(it);
+    const q = Math.abs(itemQtyNum(it)) || parseQtyNameInput(qtyName).qty || 1;
+    return {
+      invId: it.invId, name: it.description || it.name || 'Item',
+      qty: q, qtyName, price: it.unitCost || it.price || 0,
+      intRate: it.intRate || 0, date: it.date || t.date,
+      variantName: it.variantName || null,
+      origQty: q
+    };
+  });
   tendered = 0;
   saleClientPreset = cid || null;
   saleCartClient = cid;
@@ -762,9 +811,10 @@ async function submitSale() {
   const items = cart.map(i => {
     const it = itemById(i.invId);
     const vs = (it && it.variants) || [];
+    const qName = (i.qtyName && String(i.qtyName).trim()) || String(i.qty || 1);
     return {
       date: i.date || phoneToday(),
-      name: String(i.qty), description: i.name, qty: i.qty, unitCost: i.price,
+      name: qName, qtyName: qName, description: i.name, qty: i.qty, unitCost: i.price,
       intRate: i.intRate || 0, invId: i.invId,
       variantName: i.variantName || (vs.length ? vs[0].name : null)
     };
@@ -837,7 +887,10 @@ function previewSaleDraft() {
     invoiceNo: 'PREVIEW',
     clientName: sum.client ? sum.client.name : 'Walk-in',
     createdAt: phoneToday(), date: phoneToday(),
-    items: cart.map(i => ({ description: i.name, qty: i.qty || 1, unitCost: i.price || 0, intRate: i.intRate || 0, date: i.date, variantName: i.variantName || null })),
+    items: cart.map(i => {
+      const qName = (i.qtyName && String(i.qtyName).trim()) || String(i.qty || 1);
+      return { description: i.name, name: qName, qtyName: qName, qty: i.qty || 1, unitCost: i.price || 0, intRate: i.intRate || 0, date: i.date, variantName: i.variantName || null };
+    }),
     subtotal: sum.sub, totalInterest: sum.interest, discount: sum.totalDisc, scDiscount: sum.sc,
     vatExclusive: sum.vatExclusive, vatAmount: sum.vatAmount, vatRate: sum.vatFrac,
     amountPaid: sum.paidNow, balanceAdded: sum.addedToBalance > 0,
@@ -895,6 +948,15 @@ function counterSearch(q) {
     </button>`).join('')
     : `<p class="text-[11px] text-gray-500 text-center py-2">${T('sale.no_match')}</p>`;
 }
+function addInvLineToCart(item, vn, price) {
+  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
+  if (line) {
+    line.qty = Math.round((line.qty + 1) * 1000) / 1000;
+    line.qtyName = stepQtyNameText(line.qtyName || defaultQtyNameFor(item), line.qty);
+  } else {
+    cartAdd({ invId: item.id, name: item.name, qty: 1, qtyName: defaultQtyNameFor(item), price, variantName: vn });
+  }
+}
 function counterAdd(id, variantName) {
   const item = (data.inventory || []).find(i => i.id === id);
   if (!item) return;
@@ -902,10 +964,7 @@ function counterAdd(id, variantName) {
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
   const vs = Array.isArray(item.variants) ? item.variants : [];
   const vn = variantName || (vs.length ? vs[0].name : null);
-  const price = variantPriceOf(item, vn);
-  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
-  if (line) line.qty++;
-  else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
+  addInvLineToCart(item, vn, variantPriceOf(item, vn));
   updateCartUI();
   feelAdd();
   const inp = document.getElementById('counter-search');
@@ -925,12 +984,9 @@ function quickAddItem(qi) {
     if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
     const vs = Array.isArray(item.variants) ? item.variants : [];
     const vn = vs.length ? vs[0].name : null;
-    const price = variantPriceOf(item, vn);
-    const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
-    if (line) line.qty++;
-    else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
+    addInvLineToCart(item, vn, variantPriceOf(item, vn));
   } else {
-    cartAdd({ invId: null, name: q.name, qty: 1, price: q.price || 0 });
+    cartAdd({ invId: null, name: q.name, qty: 1, qtyName: '1', price: q.price || 0 });
   }
   updateCartUI();
   feelAdd();
@@ -1084,10 +1140,7 @@ function scanToCart(code) {
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
   const vs = Array.isArray(item.variants) ? item.variants : [];
   const vn = matchedVar ? matchedVar.name : (vs.length ? vs[0].name : null);
-  const price = variantPriceOf(item, vn);
-  const line = cart.find(c => c.invId === item.id && (c.variantName || null) === (vn || null));
-  if (line) line.qty++;
-  else cartAdd({ invId: item.id, name: item.name, qty: 1, price, variantName: vn });
+  addInvLineToCart(item, vn, variantPriceOf(item, vn));
   updateCartUI();
   feelAdd();
   toast(T('sale.added', { name: item.name + (vn ? ' (' + vn + ')' : '') }), 'ok');

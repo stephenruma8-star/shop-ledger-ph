@@ -17,6 +17,7 @@ function openQuick(id, idx) {
   const existing = cart.find(c => c.invId === id);
   qSelVariant = (existing && existing.variantName) || (vs.length ? vs[0].name : null);
   qStepQty = existing ? existing.qty : 1;
+  qStepQtyName = (existing && existing.qtyName) || defaultQtyNameFor(item);
   const unit = quickUnitPrice(item, qSelVariant);
   document.getElementById('modal-root').innerHTML = `
     <div class="fixed inset-0 bg-black/70 z-[45] flex items-end sm:items-center justify-center fade-in" onclick="if(event.target===this)closeQuick()">
@@ -54,6 +55,10 @@ function openQuick(id, idx) {
             <div class="text-xl font-bold text-green-400 num" id="q-sub">${peso(unit * qStepQty)}</div>
           </div>
         </div>
+        <div class="mt-3">
+          <label class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block mb-1">${T('manual.qty')}</label>
+          <input id="q-qty-name" type="text" maxlength="40" value="${escAttr(qStepQtyName)}" placeholder="${escAttr(T('manual.qty_ph'))}" oninput="quickQtyNameInput(this.value, ${id})" class="inp" style="height:2.4rem;font-size:.85rem" />
+        </div>
         <div class="grid grid-cols-2 gap-2 mt-5">
           <button onclick="quickAdd(${id})" class="btn btn-primary btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>${T('quick.add')}</button>
           <button onclick="quickSell(${id})" class="btn btn-success btn-lg"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>${T('quick.sell_now')}</button>
@@ -73,46 +78,70 @@ function pickQuickVariant(id, name) {
     btn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold ' + (active ? 'bg-blue-600 text-white' : 'bg-white/5 border border-white/10 text-gray-300');
   });
 }
-function quickStep(delta, id) {
+function quickQtyNameInput(val, id) {
   const item = itemById(id);
-  if (!item) return;
-  const max = item.stock || 0;
-  qStepQty = Math.max(1, Math.min((qStepQty || 1) + delta, Math.max(1, max)));
+  const max = Math.max(1, (item && item.stock) || 0);
+  const pq = parseQtyNameInput(val);
+  qStepQty = Math.min(pq.qty, max);
+  qStepQtyName = String(val == null ? '' : val).slice(0, 40);
   const unit = quickUnitPrice(item, qSelVariant);
   const q = document.getElementById('q-qty'); if (q) q.textContent = qStepQty;
   const s = document.getElementById('q-sub'); if (s) s.textContent = peso(unit * qStepQty);
 }
-function closeQuick() { document.getElementById('modal-root').innerHTML = ''; qStepQty = 1; qSelVariant = null; }
+function quickStep(delta, id) {
+  const item = itemById(id);
+  if (!item) return;
+  const max = item.stock || 0;
+  qStepQty = Math.max(1, Math.min(Math.round(((qStepQty || 1) + delta) * 1000) / 1000, Math.max(1, max)));
+  qStepQtyName = stepQtyNameText(qStepQtyName, qStepQty);
+  const unit = quickUnitPrice(item, qSelVariant);
+  const q = document.getElementById('q-qty'); if (q) q.textContent = qStepQty;
+  const qn = document.getElementById('q-qty-name'); if (qn) qn.value = qStepQtyName;
+  const s = document.getElementById('q-sub'); if (s) s.textContent = peso(unit * qStepQty);
+}
+function closeQuick() { document.getElementById('modal-root').innerHTML = ''; qStepQty = 1; qStepQtyName = '1'; qSelVariant = null; }
 function quickAdd(id) {
   const item = itemById(id);
   if (!item) return;
   if ((item.stock || 0) <= 0) { feelErr(); toast(T('sale.oos_item', { name: item.name }), 'err'); return; }
   if (cartAtStockCap(item.id)) { cartStockToast(item); return; }
+  const qEl = document.getElementById('q-qty-name');
+  const rawName = (qEl && qEl.value && String(qEl.value).trim()) ? qEl.value : (qStepQtyName || defaultQtyNameFor(item));
+  const pq = parseQtyNameInput(rawName);
   const remaining = cartStockCap(item.id) - cartQtyOf(item.id);
-  const qty = Math.max(1, Math.min(qStepQty || 1, remaining));
+  const qty = Math.max(0.001, Math.min(qStepQty || pq.qty || 1, remaining));
+  const qName = pq.qtyName || defaultQtyNameFor(item);
   const vs = Array.isArray(item.variants) ? item.variants : [];
   const vn = qSelVariant || (vs.length ? vs[0].name : null);
   const unit = quickUnitPrice(item, vn);
   const existing = cart.find(c => c.invId === id && (c.variantName || null) === (vn || null));
-  if (existing) existing.qty += qty;
-  else cartAdd({ invId: id, name: item.name, qty, price: unit, variantName: vn });
+  if (existing) {
+    existing.qty = Math.round((existing.qty + qty) * 1000) / 1000;
+    existing.qtyName = stepQtyNameText(existing.qtyName || qName, existing.qty);
+  } else {
+    cartAdd({ invId: id, name: item.name, qty, qtyName: qName, price: unit, variantName: vn });
+  }
   closeQuick();
   updateCartUI();
-  toast(T('quick.added_cart', { name: item.name + (vn ? ' (' + vn + ')' : ''), qty: existing ? existing.qty : qty }), 'ok');
+  toast(T('quick.added_cart', { name: item.name + (vn ? ' (' + vn + ')' : ''), qty: existing ? existing.qty : qName }), 'ok');
 }
 async function quickSell(id) {
   const item = itemById(id);
   if (!item) return;
   const stock = item.stock || 0;
   if (stock <= 0) return toast(T('home.out'), 'err');
-  const qty = Math.max(1, Math.min(qStepQty || 1, stock));
+  const qEl = document.getElementById('q-qty-name');
+  const rawName = (qEl && qEl.value && String(qEl.value).trim()) ? qEl.value : (qStepQtyName || defaultQtyNameFor(item));
+  const pq = parseQtyNameInput(rawName);
+  const qty = Math.max(0.001, Math.min(qStepQty || pq.qty || 1, stock));
+  const qName = pq.qtyName || defaultQtyNameFor(item);
   if (!takeSubmitLock('quick')) return;
   try {
     const vs = (item.variants || []);
     const vn = qSelVariant || (vs.length ? vs[0].name : null);
     const unit = quickUnitPrice(item, vn);
     const r = await apiPost('/api/sales', {
-      clientId: null, items: [{ name: String(qty), description: item.name, qty,
+      clientId: null, items: [{ name: qName, qtyName: qName, description: item.name, qty,
         unitCost: unit, intRate: 0, invId: id,
         variantName: vn }],
       paymentMethod: 'Cash', discount: 0

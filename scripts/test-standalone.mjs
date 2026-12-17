@@ -683,5 +683,23 @@ await A('POST', '/api/returns', {
 const varRetInvAfter = (await A('GET', '/api/inventory')).find(i => i.id === varRetInv.id);
 ok(varRetInvAfter.variants.find(v => v.name === 'Small').stock === 4 && varRetInvAfter.variants.find(v => v.name === 'Large').stock === 5, 'variant return restocks matching variant only');
 
+// Descriptive Qty/Name + fractional quantity end-to-end
+const sackInv = await A('POST', '/api/inventory', { name: 'Bulk Rice', sellPrice: 1000, stock: 10, unit: 'sack' });
+const sackC = await A('POST', '/api/clients', { name: 'Sack Buyer', balance: 0 });
+const sackSale = await A('POST', '/api/sales', {
+  clientId: sackC.id,
+  paymentMethod: 'Credit (Utang)',
+  items: [{ invId: sackInv.id, description: 'Bulk Rice', name: '1.5 sacks', qtyName: '1.5 sacks', qty: 1.5, unitCost: 1000 }]
+});
+ok(sackSale.grandTotal === 1500, 'fractional qtyName sale calculates total accurately');
+ok((await A('GET', '/api/inventory')).find(i => i.id === sackInv.id).stock === 8.5, 'fractional qtyName sale deducts exact decimal stock');
+const sackHist = await A('GET', '/api/clients/' + sackC.id + '/history');
+ok(sackHist.sales[0].items[0].qtyName === '1.5 sacks' && sackHist.sales[0].items[0].qty === 1.5, 'client history preserves qtyName and fractional qty');
+await A('POST', '/api/returns', {
+  invoiceNo: sackSale.invoiceNo,
+  items: [{ invId: sackInv.id, description: 'Bulk Rice', qty: 0.5 }]
+});
+ok((await A('GET', '/api/inventory')).find(i => i.id === sackInv.id).stock === 9, 'fractional return restocks exact decimal qty');
+
 console.log(`\nSTANDALONE STORE: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

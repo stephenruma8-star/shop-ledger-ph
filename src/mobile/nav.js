@@ -25,7 +25,7 @@ function updateNavMeta(view) {
   const st = document.getElementById('sheet-sub');
   if (st) {
     if (view === 'sale') {
-      const n = cart.reduce((s, i) => s + i.qty, 0);
+      const n = Math.round(cart.reduce((s, i) => s + i.qty, 0) * 1000) / 1000;
       st.textContent = n ? T('nav.cart_count', { n }) : T(meta.sub);
     } else st.textContent = T(meta.sub);
   }

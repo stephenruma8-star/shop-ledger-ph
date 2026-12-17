@@ -201,7 +201,8 @@ async function _apiClients(method, parts, body) {
       sales: txns.sort(byDate).slice(0, 100).map(t => ({
         id: t.id, invoiceNo: t.invoiceNo, date: t.date, createdAt: t.createdAt || '', grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
         items: _parseJson(t.items, []).map(i => ({
-          date: i.date || '', description: i.description || i.name || 'Item', qty: i.qty || parseFloat(i.name) || 1,
+          date: i.date || '', description: i.description || i.name || 'Item', qty: Math.abs(_signedLineQty(i)),
+          name: i.name || '', qtyName: i.qtyName || '',
           unitCost: i.unitCost ?? i.price ?? 0, amount: i.amount || 0,
           intRate: i.intRate || 0, variantName: i.variantName || null
         }))
@@ -569,12 +570,12 @@ function _normalizeVatRate(val) {
 }
 function _signedLineQty(it) {
   it = it || {};
-  const q = parseInt(it.qty, 10);
-  if (Number.isFinite(q) && q !== 0) return q;
-  const n = String(it.name || '').trim();
-  if (/^-?\d+$/.test(n)) {
-    const k = parseInt(n, 10);
-    if (Number.isFinite(k) && k !== 0) return k;
+  const q = parseFloat(it.qty);
+  if (Number.isFinite(q) && q !== 0) return Math.round(q * 1000) / 1000;
+  const m = String(it.qtyName || it.name || '').trim().match(/^-?(?:\d+(?:\.\d+)?|\.\d+)/);
+  if (m) {
+    const k = parseFloat(m[0]);
+    if (Number.isFinite(k) && k !== 0) return Math.round(k * 1000) / 1000;
   }
   return 1;
 }
@@ -615,7 +616,7 @@ async function _applySale(body) {
   for (const item of items) {
     if (!item.description || typeof item.description !== 'string') throw _apiErr(400, 'Each item must have a description');
     if (!_validateAmount(item.unitCost)) throw _apiErr(400, 'Invalid item price');
-    if (item.qty !== undefined && item.qty !== null && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) throw _apiErr(400, 'Invalid item quantity');
+    if (item.qty !== undefined && item.qty !== null && (isNaN(parseFloat(item.qty)) || parseFloat(item.qty) <= 0)) throw _apiErr(400, 'Invalid item quantity');
   }
   if (discount && !_validateAmount(discount)) throw _apiErr(400, 'Invalid discount');
   if (scDiscount && !_validateAmount(scDiscount)) throw _apiErr(400, 'Invalid SC/PWD discount');
@@ -683,7 +684,7 @@ async function _applySale(body) {
       let invRow = null;
       if (!invId && item.description) {
         const desc = String(item.description).trim();
-        const qty = Math.max(1, parseInt(item.qty) || 1);
+        const qty = Math.max(0.001, parseFloat(item.qty) || 1);
         const unitCost = item.unitCost || 0;
         if (desc) {
           const all = await db.all('SELECT id, name, costPrice FROM inventory', []);
@@ -717,14 +718,14 @@ async function _applySale(body) {
       if (item.invId) {
         const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [item.invId]);
         if (inv) {
-          const q = parseInt(item.qty) || 1;
+          const q = parseFloat(item.qty) || 1;
           let variants = _parseJson(inv.variants, []);
           if (item.variantName && Array.isArray(variants)) {
             variants = variants.map(v => v.name === item.variantName
-              ? Object.assign({}, v, { stock: (v.stock || 0) - q }) : v);
+              ? Object.assign({}, v, { stock: Math.round(((v.stock || 0) - q) * 1000) / 1000 }) : v);
           }
           await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?',
-            [(inv.stock || 0) - q, JSON.stringify(variants), inv.id]);
+            [Math.round(((inv.stock || 0) - q) * 1000) / 1000, JSON.stringify(variants), inv.id]);
         }
       }
     }
@@ -831,7 +832,7 @@ async function _apiSaleEdit(ref, body) {
   for (const item of items) {
     if (!item.description || typeof item.description !== 'string') throw _apiErr(400, 'Each item must have a description');
     if (!_validateAmount(item.unitCost)) throw _apiErr(400, 'Invalid item price');
-    if (item.qty !== undefined && item.qty !== null && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) throw _apiErr(400, 'Invalid item quantity');
+    if (item.qty !== undefined && item.qty !== null && (isNaN(parseFloat(item.qty)) || parseFloat(item.qty) <= 0)) throw _apiErr(400, 'Invalid item quantity');
   }
   if (discount && !_validateAmount(discount)) throw _apiErr(400, 'Invalid discount');
   if (scDiscount && !_validateAmount(scDiscount)) throw _apiErr(400, 'Invalid SC/PWD discount');
@@ -882,20 +883,20 @@ async function _apiSaleEdit(ref, body) {
     if (!inv) return;
     let variants = _parseJson(inv.variants, []);
     if (variantName && Array.isArray(variants)) {
-      variants = variants.map(v => v.name === variantName ? Object.assign({}, v, { stock: (v.stock || 0) + delta }) : v);
+      variants = variants.map(v => v.name === variantName ? Object.assign({}, v, { stock: Math.round(((v.stock || 0) + delta) * 1000) / 1000 }) : v);
     }
-    await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?', [(inv.stock || 0) + delta, JSON.stringify(variants), inv.id]);
+    await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?', [Math.round(((inv.stock || 0) + delta) * 1000) / 1000, JSON.stringify(variants), inv.id]);
   };
   await db.exec('BEGIN');
   try {
-    for (const it of oldItems) await adjustStock(it.invId, it.variantName, (parseInt(it.qty) || 1));
+    for (const it of oldItems) await adjustStock(it.invId, it.variantName, _signedLineQty(it));
     if (oldDebt && t.clientId) {
       const c = await db.get('SELECT * FROM clients WHERE id = ?', [t.clientId]);
       if (c) await db.run('UPDATE clients SET balance = ? WHERE id = ?', [_r2((c.balance || 0) - oldDebt), c.id]);
     }
     const storedItems = [];
     for (const it of items) {
-      await adjustStock(it.invId, it.variantName, -((parseInt(it.qty) || 1)));
+      await adjustStock(it.invId, it.variantName, -_signedLineQty(it));
       let cost = parseFloat(it.costPrice);
       if (!isFinite(cost) && it.invId) {
         const inv = await db.get('SELECT costPrice FROM inventory WHERE id = ?', [it.invId]);
@@ -978,14 +979,14 @@ async function _apiVoid(body) {
     if (it.invId) {
       const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [it.invId]);
       if (inv) {
-        const q = parseInt(it.qty) || 1;
+        const q = _signedLineQty(it);
         let variants = _parseJson(inv.variants, []);
         if (it.variantName && Array.isArray(variants)) {
           variants = variants.map(v => v.name === it.variantName
-            ? Object.assign({}, v, { stock: (v.stock || 0) + q }) : v);
+            ? Object.assign({}, v, { stock: Math.round(((v.stock || 0) + q) * 1000) / 1000 }) : v);
         }
         await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?',
-          [(inv.stock || 0) + q, JSON.stringify(variants), inv.id]);
+          [Math.round(((inv.stock || 0) + q) * 1000) / 1000, JSON.stringify(variants), inv.id]);
       }
     }
   }
@@ -1010,9 +1011,9 @@ async function _apiReturns(body) {
       throw _apiErr(400, 'items must be a non-empty list (max 100)');
     }
     for (const li of wantItems) {
-      const q = parseInt(li && li.qty, 10);
-      if (!li || (!li.invId && !li.description) || isNaN(q) || q < 1) {
-        throw _apiErr(400, 'each line needs an item and qty ≥ 1');
+      const q = parseFloat(li && li.qty);
+      if (!li || (!li.invId && !li.description) || isNaN(q) || q <= 0) {
+        throw _apiErr(400, 'each line needs an item and qty > 0');
       }
     }
   }
@@ -1036,12 +1037,12 @@ async function _apiReturns(body) {
   for (const i of origItems) {
     const k = keyOf(i);
     remaining[k] = remaining[k] || { item: i, left: 0 };
-    remaining[k].left += parseInt(i.qty) || 1;
+    remaining[k].left = Math.round((remaining[k].left + Math.abs(_signedLineQty(i))) * 1000) / 1000;
   }
   for (const r of prior) {
     for (const i of _parseJson(r.items, [])) {
       const k = keyOf(i);
-      if (remaining[k]) remaining[k].left -= Math.abs(parseInt(i.qty) || 0);
+      if (remaining[k]) remaining[k].left = Math.round((remaining[k].left - Math.abs(_signedLineQty(i))) * 1000) / 1000;
     }
   }
   let requested = [];
@@ -1049,7 +1050,7 @@ async function _apiReturns(body) {
   // qty) BEFORE overwriting qty — using the requested qty here would
   // inflate partial refunds on multi-unit lines.
   const unitFromOrig = (line) => {
-    const q0 = parseInt(line.qty) || 1;
+    const q0 = Math.abs(_signedLineQty(line)) || 1;
     const a = parseFloat(line.amount);
     if (a) return a / q0;
     return parseFloat(line.unitCost || line.price) || 0;
@@ -1063,9 +1064,9 @@ async function _apiReturns(body) {
         const matches = Object.keys(remaining).filter(rk => rk === k || rk.startsWith(k + '|v:'));
         if (matches.length === 1) slot = remaining[matches[0]];
       }
-      const q = parseInt(li.qty, 10);
-      if (!slot || slot.left < q) throw _apiErr(400, 'Cannot return that much: ' + (probe.description || ('#' + probe.invId)));
-      slot.left -= q;
+      const q = Math.round(parseFloat(li.qty) * 1000) / 1000;
+      if (!slot || slot.left + 1e-6 < q) throw _apiErr(400, 'Cannot return that much: ' + (probe.description || ('#' + probe.invId)));
+      slot.left = Math.round((slot.left - q) * 1000) / 1000;
       requested.push(Object.assign({}, slot.item, { qty: q, _u: unitFromOrig(slot.item) }));
     }
   } else {
@@ -1078,15 +1079,16 @@ async function _apiReturns(body) {
     const invoiceNo = await _nextInvoiceNo(db);
     const reason = String((body && (body.reason || body.returnReason)) || '').slice(0, 200);
     const unitOf = (line) => (typeof line._u === 'number') ? line._u : unitFromOrig(line);
-    const origSub = origItems.reduce((s, i) => s + ((parseInt(i.qty) || 1) * unitOf(i)), 0);
+    const origSub = origItems.reduce((s, i) => s + (Math.abs(_signedLineQty(i)) * unitOf(i)), 0);
     let retSub = 0;
     const items = requested.map(r => {
       const unit = unitOf(r);
-      const amt = (parseInt(r.qty) || 1) * unit;
+      const q = Math.abs(_signedLineQty(r)) || 1;
+      const amt = q * unit;
       retSub += amt;
       const clean = Object.assign({}, r);
       delete clean._u;
-      return Object.assign(clean, { qty: -(parseInt(r.qty) || 1), amount: -amt });
+      return Object.assign(clean, { qty: -q, amount: -amt });
     });
     const discShare = origSub > 0 ? (parseFloat(orig.discount) || 0) * (retSub / origSub) : 0;
     const grandTotal = -(Math.max(0, retSub - discShare));
@@ -1106,14 +1108,14 @@ async function _apiReturns(body) {
       if (item.invId) {
         const inv = await db.get('SELECT * FROM inventory WHERE id = ?', [item.invId]);
         if (inv) {
-          const q = Math.abs(parseInt(item.qty) || 1);
+          const q = Math.abs(_signedLineQty(item));
           let variants = _parseJson(inv.variants, []);
           if (item.variantName && Array.isArray(variants)) {
             variants = variants.map(v => v.name === item.variantName
-              ? Object.assign({}, v, { stock: (v.stock || 0) + q }) : v);
+              ? Object.assign({}, v, { stock: Math.round(((v.stock || 0) + q) * 1000) / 1000 }) : v);
           }
           await db.run('UPDATE inventory SET stock = ?, variants = ? WHERE id = ?',
-            [(inv.stock || 0) + q, JSON.stringify(variants), inv.id]);
+            [Math.round(((inv.stock || 0) + q) * 1000) / 1000, JSON.stringify(variants), inv.id]);
         }
       }
     }
@@ -1689,13 +1691,15 @@ async function _apiPrint(body) {
   if (t.clientName && t.clientName !== 'Walk-in') lines.push({ text: 'Client: ' + t.clientName });
   lines.push({ t: 'divider' });
   _parseJson(t.items, []).forEach(item => {
-    const qt = parseFloat((item.qty != null && item.qty !== '') ? item.qty : item.name) || 1;
+    const qt = _signedLineQty(item);
+    const qn = String(item.qtyName || ((item.description && item.name && item.name !== item.description) ? item.name : '') || '').trim();
+    const qLabel = (qn && !/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(qn)) ? qn : String(qt);
     const p = item.unitCost || item.price || 0;
     const sub = Number(item.amount) || (qt * p);
     const label = (item.description || item.name || 'Item') + (item.variantName ? ' (' + item.variantName + ')' : '');
     lines.push({ text: label });
     const intTxt = Number(item.intRate) > 0 ? ' +' + item.intRate + '%' : '';
-    lines.push({ text: '  ' + qt + ' x ' + peso(p) + intTxt + '   ' + peso(sub) });
+    lines.push({ text: '  ' + qLabel + ' x ' + peso(p) + intTxt + '   ' + peso(sub) });
   });
   lines.push({ t: 'divider' });
   lines.push({ text: 'Subtotal:             ' + peso(t.subtotal) });

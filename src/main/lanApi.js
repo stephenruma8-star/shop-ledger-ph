@@ -287,30 +287,30 @@ function createLanApiRouter(deps) {
   // desktop sale of 3 pieces is counted/restocked as 1.
   function itemQty(it) {
     it = it || {};
-    const q = parseInt(it.qty, 10);
-    if (Number.isFinite(q) && q > 0) return q;
-    const n = String(it.name || '').trim();
-    if (/^\d+$/.test(n)) { const k = parseInt(n, 10); if (k > 0) return k; }
+    const q = parseFloat(it.qty);
+    if (Number.isFinite(q) && q > 0) return Math.round(q * 1000) / 1000;
+    const m = String(it.qtyName || it.name || '').trim().match(/^(?:\d+(?:\.\d+)?|\.\d+)/);
+    if (m) { const k = parseFloat(m[0]); if (Number.isFinite(k) && k > 0) return Math.round(k * 1000) / 1000; }
     return 1;
   }
   // Return lines are stored with negative quantities; when counting how many
   // units are still returnable we need their absolute size.
   function lineQtyAbs(it) {
     it = it || {};
-    const q = parseInt(it.qty, 10);
-    if (Number.isFinite(q) && q !== 0) return Math.abs(q);
-    const n = String(it.name || '').trim();
-    if (/^-?\d+$/.test(n)) { const k = parseInt(n, 10); if (k !== 0) return Math.abs(k); }
+    const q = parseFloat(it.qty);
+    if (Number.isFinite(q) && q !== 0) return Math.round(Math.abs(q) * 1000) / 1000;
+    const m = String(it.qtyName || it.name || '').trim().match(/^-?(?:\d+(?:\.\d+)?|\.\d+)/);
+    if (m) { const k = parseFloat(m[0]); if (Number.isFinite(k) && k !== 0) return Math.round(Math.abs(k) * 1000) / 1000; }
     return 1;
   }
   // Signed quantity for void/stock-reversal paths: returns carry negative
   // quantities, so adding the sign is what un-restocks them correctly.
   function signedQty(it) {
     it = it || {};
-    const q = parseInt(it.qty, 10);
-    if (Number.isFinite(q) && q !== 0) return q;
-    const n = String(it.name || '').trim();
-    if (/^-?\d+$/.test(n)) { const k = parseInt(n, 10); if (Number.isFinite(k) && k !== 0) return k; }
+    const q = parseFloat(it.qty);
+    if (Number.isFinite(q) && q !== 0) return Math.round(q * 1000) / 1000;
+    const m = String(it.qtyName || it.name || '').trim().match(/^-?(?:\d+(?:\.\d+)?|\.\d+)/);
+    if (m) { const k = parseFloat(m[0]); if (Number.isFinite(k) && k !== 0) return Math.round(k * 1000) / 1000; }
     return 1;
   }
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -492,6 +492,7 @@ function createLanApiRouter(deps) {
         id: t.id, invoiceNo: t.invoiceNo, date: t.date, createdAt: t.createdAt || '', grandTotal: t.grandTotal, paymentMethod: t.paymentMethod, status: t.status,
         items: (t.items || []).map(i => ({
           date: i.date || '', description: i.description || i.name || 'Item', qty: lineQtyAbs(i),
+          name: i.name || '', qtyName: i.qtyName || '',
           unitCost: i.unitCost ?? i.price ?? 0, amount: i.amount || 0,
           intRate: i.intRate || 0, variantName: i.variantName || null
         }))
@@ -1297,7 +1298,7 @@ function createLanApiRouter(deps) {
     for (const item of items) {
       if (!item.description || typeof item.description !== 'string') return res.status(400).json({ error: 'Each item must have a description' });
       if (!validateAmount(item.unitCost)) return res.status(400).json({ error: 'Invalid item price' });
-      if (item.qty && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) return res.status(400).json({ error: 'Invalid item quantity' });
+      if (item.qty !== undefined && item.qty !== null && (isNaN(parseFloat(item.qty)) || parseFloat(item.qty) <= 0)) return res.status(400).json({ error: 'Invalid item quantity' });
     }
     if (discount && !validateAmount(discount)) return res.status(400).json({ error: 'Invalid discount' });
     if (scDiscount && !validateAmount(scDiscount)) return res.status(400).json({ error: 'Invalid SC/PWD discount' });
@@ -1366,7 +1367,7 @@ function createLanApiRouter(deps) {
     for (const item of items) {
       if (!item.description || typeof item.description !== 'string') return res.status(400).json({ error: 'Each item must have a description' });
       if (!validateAmount(item.unitCost)) return res.status(400).json({ error: 'Invalid item price' });
-      if (item.qty && (isNaN(parseInt(item.qty)) || parseInt(item.qty) < 1)) return res.status(400).json({ error: 'Invalid item quantity' });
+      if (item.qty !== undefined && item.qty !== null && (isNaN(parseFloat(item.qty)) || parseFloat(item.qty) <= 0)) return res.status(400).json({ error: 'Invalid item quantity' });
     }
     if (discount && !validateAmount(discount)) return res.status(400).json({ error: 'Invalid discount' });
     if (scDiscount && !validateAmount(scDiscount)) return res.status(400).json({ error: 'Invalid SC/PWD discount' });
@@ -1416,7 +1417,7 @@ function createLanApiRouter(deps) {
         if (!item.invId && item.description) {
           item.invId = await deps.rendererExec(`(async()=>{
             const desc = ${JSON.stringify(String(item.description).trim())};
-            const qty = ${Math.max(1, parseInt(item.qty) || 1)};
+            const qty = ${Math.max(0.001, parseFloat(item.qty) || 1)};
             const unitCost = ${item.unitCost || 0};
             if (!desc) return null;
             const all = await dbAll('inventory');
@@ -1446,8 +1447,8 @@ function createLanApiRouter(deps) {
       for (const item of items) {
         const invId = item.invId;
         if (invId) {
-          await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(invId)});if(i){i.stock=(i.stock||0)-${parseInt(item.qty)||1};const vn=${JSON.stringify(item.variantName || null)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)-${parseInt(item.qty)||1};}await dbPut('inventory',i);}})()`);
-          stockUndo.push({ invId, qty: parseInt(item.qty) || 1, variantName: item.variantName || null });
+          await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(invId)});if(i){i.stock=Math.round(((i.stock||0)-${parseFloat(item.qty)||1})*1000)/1000;const vn=${JSON.stringify(item.variantName || null)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=Math.round(((v.stock||0)-${parseFloat(item.qty)||1})*1000)/1000;}await dbPut('inventory',i);}})()`);
+          stockUndo.push({ invId, qty: parseFloat(item.qty) || 1, variantName: item.variantName || null });
         }
       }
       if (clientId && balanceAdded) {
@@ -1644,12 +1645,14 @@ function createLanApiRouter(deps) {
         // also set `qty`. Accept either so a reprint never prints qty 1.
         const rawQty = (item.qty != null && item.qty !== '') ? item.qty : item.name;
         const qt = parseFloat(rawQty) || 1;
+        const qn = String(item.qtyName || ((item.description && item.name && item.name !== item.description) ? item.name : '') || '').trim();
+        const qLabel = (qn && !/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(qn)) ? qn : String(qt);
         const p = item.unitCost || item.price || 0;
         const sub = Number(item.amount) || (qt * p);
         const label = (item.description || 'Item') + (item.variantName ? ' (' + item.variantName + ')' : '');
         lines.push({ text: label });
         const intTxt = Number(item.intRate) > 0 ? ' +' + item.intRate + '%' : '';
-        lines.push({ text: '  ' + qt + ' x ' + peso(p) + intTxt + '   ' + peso(sub) });
+        lines.push({ text: '  ' + qLabel + ' x ' + peso(p) + intTxt + '   ' + peso(sub) });
       });
       lines.push({ t: 'divider' });
       lines.push({ text: 'Subtotal:             ' + peso(t.subtotal) });
@@ -1821,9 +1824,9 @@ function createLanApiRouter(deps) {
         return res.status(400).json({ error: 'items must be a non-empty list (max 100)' });
       }
       for (const li of wantItems) {
-        const q = parseInt(li && li.qty, 10);
-        if (!li || (!li.invId && !li.description) || isNaN(q) || q < 1) {
-          return res.status(400).json({ error: 'each line needs an item and qty ≥ 1' });
+        const q = parseFloat(li && li.qty);
+        if (!li || (!li.invId && !li.description) || isNaN(q) || q <= 0) {
+          return res.status(400).json({ error: 'each line needs an item and qty > 0' });
         }
       }
     }
@@ -1872,11 +1875,11 @@ function createLanApiRouter(deps) {
           const matches = Object.keys(remaining).filter(rk => rk === k || rk.startsWith(k + '|v:'));
           if (matches.length === 1) slot = remaining[matches[0]];
         }
-        const q = parseInt(li.qty, 10);
-        if (!slot || slot.left < q) {
+        const q = Math.round(parseFloat(li.qty) * 1000) / 1000;
+        if (!slot || slot.left + 1e-6 < q) {
           return res.status(400).json({ error: 'Cannot return that much: ' + (probe.description || ('#' + probe.invId)) });
         }
-        slot.left -= q;
+        slot.left = Math.round((slot.left - q) * 1000) / 1000;
         requested.push({ ...slot.item, qty: q, _u: unitFromOrig(slot.item) });
       }
     } else {
@@ -1896,7 +1899,7 @@ function createLanApiRouter(deps) {
       let retSub = 0;
       const items = requested.map(r => {
         const unit = unitOf(r);
-        const q = Math.abs(parseInt(r.qty, 10)) || 1;
+        const q = Math.abs(parseFloat(r.qty)) || 1;
         const amt = q * unit;
         retSub += amt;
         const clean = { ...r, qty: -q, amount: -amt };
@@ -1913,8 +1916,8 @@ function createLanApiRouter(deps) {
       const txnData = JSON.stringify({ invoiceNo, clientId: orig.clientId || null, clientName: orig.clientName || 'Walk-in', date: todayStr(), createdAt: new Date().toISOString(), items, subtotal: -retSub, totalInterest: 0, discount: 0, scDiscount: 0, grandTotal, paymentMethod: orig.paymentMethod || 'Cash', status: 'return', refId: orig.id || null, refInvoiceNo: orig.invoiceNo || null, partial: !!partial });
       await deps.rendererExec(`dbAdd('transactions', ${txnData})`);
       for (const item of items) {
-        const q = Math.abs(parseInt(item.qty, 10)) || 1;
-        if (item.invId) await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(item.invId)});if(i){const q=${q};i.stock=(i.stock||0)+q;const vn=${JSON.stringify(item.variantName || null)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=(v.stock||0)+q;}await dbPut('inventory',i);}})()`);
+        const q = Math.abs(parseFloat(item.qty)) || 1;
+        if (item.invId) await deps.rendererExec(`(async()=>{const i=await dbGet('inventory',${JSON.stringify(item.invId)});if(i){const q=${q};i.stock=Math.round(((i.stock||0)+q)*1000)/1000;const vn=${JSON.stringify(item.variantName || null)};if(vn&&i.variants){const v=i.variants.find(x=>x.name===vn);if(v)v.stock=Math.round(((v.stock||0)+q)*1000)/1000;}await dbPut('inventory',i);}})()`);
       }
       if (orig.clientId) await deps.rendererExec(`(async()=>{const c=await dbGet('clients',${JSON.stringify(orig.clientId)});if(c && ${JSON.stringify(orig.paymentMethod || 'Cash')} !== 'Cash'){c.balance=(c.balance||0)-${absTotal};await dbPut('clients',c);}})()`);
       await deps.rendererExec(`(async()=>{try{await logAudit('return','Mobile return ' + ${JSON.stringify(orig.invoiceNo || '')} + ' → ' + ${JSON.stringify(invoiceNo)} + ' - ₱' + (${absTotal}).toFixed(2) + ${partial ? ' (partial)' : ''} + ${JSON.stringify(devTag(req))});}catch(e){}})()`);
